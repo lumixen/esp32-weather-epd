@@ -59,6 +59,7 @@ const uint8_t *getBatBitmap24(uint32_t batPercent);
 void getDateStr(String &s, tm *timeInfo);
 void getRefreshTimeStr(String &s, bool timeSuccess, tm *timeInfo);
 void toTitleCase(String &text);
+String getAlertDisplayLabel(const weather_alert_t &alert);
 void truncateExtraAlertInfo(String &text);
 void filterAlerts(std::vector<weather_alert_t> &resp, int *ignore_list);
 const char *getUVIdesc(unsigned int uvi);
