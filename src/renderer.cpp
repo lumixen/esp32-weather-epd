@@ -26,6 +26,10 @@
 #include "logger.h"
 #include "moon_tools.h"
 
+#include <driver/gpio.h>
+#include <esp_sleep.h>
+#include <soc/soc_caps.h>
+
 // fonts
 #include FONT_HEADER
 
@@ -59,6 +63,31 @@ GxEPD2_7C<GxEPD2_730c_GDEY073D46, GxEPD2_730c_GDEY073D46::HEIGHT / 4> display(
 #ifdef EPD_PANEL_GENERIC_BW_V1
 GxEPD2_BW<GxEPD2_750, GxEPD2_750::HEIGHT> display(GxEPD2_750(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #endif
+
+/* Arm the e-paper BUSY pin as a light-sleep wakeup source that fires when the
+ * panel stops being busy (!BUSY_LEVEL). The original ESP32 uses its EXT0 RTC IO
+ * wakeup; chips without EXT0 (e.g. ESP32-C6) use the level-triggered GPIO
+ * wakeup source, which is available for light sleep on any GPIO.
+ */
+static bool enableEpdBusyWakeup() {
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+  return esp_sleep_enable_ext0_wakeup((gpio_num_t) PIN_EPD_BUSY, !BUSY_LEVEL) == ESP_OK;
+#else
+  const gpio_int_type_t wakeLevel = (BUSY_LEVEL == LOW) ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL;
+  return gpio_wakeup_enable((gpio_num_t) PIN_EPD_BUSY, wakeLevel) == ESP_OK && esp_sleep_enable_gpio_wakeup() == ESP_OK;
+#endif
+}
+
+/* Disarm the wakeup source configured by enableEpdBusyWakeup().
+ */
+static void disableEpdBusyWakeup() {
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);
+#else
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+  gpio_wakeup_disable((gpio_num_t) PIN_EPD_BUSY);
+#endif
+}
 
 // Callback function for light sleep while epaper driver is busy.
 void beginLightSleep(const void *) {
@@ -224,7 +253,7 @@ void initDisplay() {
   display.firstPage();
 
   // Configure BUSY pin as wakeup source (wake on !BUSY_LEVEL)
-  if (esp_sleep_enable_ext0_wakeup((gpio_num_t) PIN_EPD_BUSY, !BUSY_LEVEL) == ESP_OK) {
+  if (enableEpdBusyWakeup()) {
     display.epd2.setBusyCallback(beginLightSleep);  // Set busy callback for light sleep during rendering
   } else {
     LOG_CRITICAL("Failed to configure wakeup source for light sleep");
@@ -238,8 +267,8 @@ void powerOffDisplay() {
   // turns powerOff() and sets controller to deep sleep for
   // minimum power use
   display.hibernate();
-  // Disable the ext0 wakeup source
-  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);
+  // Disable the BUSY pin wakeup source
+  disableEpdBusyWakeup();
   digitalWrite(PIN_EPD_PWR, LOW);
   return;
 }  // end initDisplay

@@ -4,7 +4,7 @@
 [![Tests](https://github.com/lumixen/esp32-weather-epd/actions/workflows/test.yaml/badge.svg)](https://github.com/lumixen/esp32-weather-epd/actions/workflows/test.yaml)
 
 Weather display firmware for the Lolin D32, DFRobot FireBeetle 2 ESP32-E,
-and supported 7-inch e-paper panels. It combines weather forecasts, air
+DFRobot FireBeetle 2 ESP32-C6, and supported 7-inch e-paper panels. It combines weather forecasts, air
 quality, alerts, optional local sensor measurements, and Home Assistant MQTT
 discovery in a low-power display that periodically wakes, refreshes, and
 sleeps.
@@ -43,8 +43,9 @@ Enclosure files and assembly instructions are available on
 
 The default configuration is set up for a Lolin D32 connected to an e-paper
 driver board. The firmware also supports the original FireBeetle 2 ESP32-E
-wiring through its dedicated device template. Select the panel and driver that
-match your hardware in the selected configuration.
+wiring and the FireBeetle 2 ESP32-C6 through their dedicated device templates.
+Select the panel and driver that match your hardware in the selected
+configuration.
 
 | Panel | Resolution | Colors | Status |
 |---|---:|---|---|
@@ -62,7 +63,8 @@ match your hardware in the selected configuration.
 
 ### Prerequisites
 
-- A supported ESP32 board: Lolin D32 or DFRobot FireBeetle 2 ESP32-E.
+- A supported ESP32 board: Lolin D32, DFRobot FireBeetle 2 ESP32-E, or DFRobot
+  FireBeetle 2 ESP32-C6.
 - A supported e-paper panel and compatible driver board.
 - A USB cable suitable for programming the board.
 - [PlatformIO](https://platformio.org/), either through the PlatformIO IDE
@@ -125,6 +127,18 @@ cp devices/firebeetle2.example.yml devices/firebeetle2.yml
 ./scripts/devices.sh flash firebeetle2 --env dfrobot_firebeetle2_esp32e
 ```
 
+For the FireBeetle 2 ESP32-C6, use the `dfrobot_firebeetle2_esp32c6`
+environment and the
+[`devices/firebeetle2-c6.example.yml`](devices/firebeetle2-c6.example.yml)
+template:
+
+```sh
+cp devices/firebeetle2-c6.example.yml devices/firebeetle2-c6.yml
+./scripts/devices.sh validate firebeetle2-c6
+./scripts/devices.sh build firebeetle2-c6 --env dfrobot_firebeetle2_esp32c6
+./scripts/devices.sh flash firebeetle2-c6 --env dfrobot_firebeetle2_esp32c6
+```
+
 The generated `include/config.h` is a build artifact; do not edit it manually.
 Change the selected YAML configuration and build again instead.
 
@@ -165,7 +179,7 @@ voltage requirements of the selected driver board before connecting it.
 The pin assignments are configurable where supported by the hardware. The
 full Lolin example includes the pin section and remains the reference for
 Lolin D32 installations. FireBeetle users should use the dedicated device
-template rather than changing `config.example.yml`.
+templates rather than changing `config.example.yml`.
 
 ### FireBeetle 2 ESP32-E wiring
 
@@ -208,6 +222,34 @@ wiring, so existing FireBeetle installations do not need to be rewired.
 The FireBeetle battery circuit uses a 1 MΩ + 1 MΩ divider; the firmware
 applies the corresponding 2× correction. The BME280 address in the template is
 `0x76`.
+
+### FireBeetle 2 ESP32-C6 wiring
+
+The ESP32-C6 has a different set of GPIOs from the ESP32-E, so this board uses
+its own wiring. The SPI and I2C signals use the board's default `SCK`/`MOSI`/
+`MISO` and `SDA`/`SCL` pins, and DC/RST/CS follow DFRobot's GDI display
+connector convention. GPIO9 (BOOT), GPIO12/13 (USB), GPIO15 (onboard LED),
+and GPIO16/17 (UART0) are left free.
+
+| Connection | FireBeetle 2 ESP32-C6 pin |
+|---|---|
+| Battery ADC (onboard divider) | GPIO0 |
+| E-paper PWR | GPIO18 (`D7`) |
+| E-paper BUSY | GPIO7 (`D11`) |
+| E-paper RST | GPIO14 (`D3`) |
+| E-paper DC | GPIO8 (`D2`) |
+| E-paper CS | GPIO1 (`D6`) |
+| E-paper CLK/SCK | GPIO23 (`SCK`) |
+| E-paper DIN/MOSI | GPIO22 (`MOSI`) |
+| E-paper MISO | GPIO21 (`MISO`) |
+| E-paper VCC | 3V3 |
+| BME280 power | GPIO6 (`D12`) |
+| BME280 SDA | GPIO19 (`SDA`) |
+| BME280 SCL | GPIO20 (`SCL`) |
+
+The board measures the battery through an onboard divider on GPIO0, and the
+firmware applies the same 2× correction. Serial logs are sent over the board's
+native USB port (USB CDC), so no USB-to-serial adapter is needed.
 
 ## Everything is a provider
 
@@ -291,7 +333,9 @@ are in [`scripts/provider_capabilities.py`](scripts/provider_capabilities.py).
 configuration example. Copy it to `config.yml` for a Lolin installation and
 edit it rather than copying a large YAML snippet from this README. FireBeetle
 installations use the separate
-[`devices/firebeetle2.example.yml`](devices/firebeetle2.example.yml) template.
+[`devices/firebeetle2.example.yml`](devices/firebeetle2.example.yml) (ESP32-E)
+and [`devices/firebeetle2-c6.example.yml`](devices/firebeetle2-c6.example.yml)
+(ESP32-C6) templates.
 Per-device installations can also use the
 [`devices/kitchen.example.yml`](devices/kitchen.example.yml) template.
 
@@ -356,6 +400,7 @@ The wrapper locates PlatformIO through `PIO_BIN`, `PATH`, or
 ./scripts/devices.sh flash-monitor kitchen
 ./scripts/devices.sh build kitchen --env lolin_d32_qemu
 ./scripts/devices.sh build firebeetle2 --env dfrobot_firebeetle2_esp32e
+./scripts/devices.sh build firebeetle2-c6 --env dfrobot_firebeetle2_esp32c6
 ./scripts/devices.sh list-envs
 ```
 
@@ -462,12 +507,20 @@ pass it explicitly:
 ```sh
 ~/.platformio/penv/bin/pio run -e lolin_d32 -t upload --upload-port /dev/ttyUSB0
 ~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32e -t upload --upload-port /dev/ttyUSB0
+~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32c6 -t upload --upload-port /dev/ttyACM0
 ./scripts/devices.sh flash kitchen /dev/ttyUSB0
 ```
 
-If a FireBeetle upload reports `Wrong boot mode detected (0x13)!`, unplug
-power, connect GPIO0 (labeled `0/D5`) to GND, power the board back up, and
-retry the upload.
+If a FireBeetle 2 ESP32-E upload reports `Wrong boot mode detected (0x13)!`,
+unplug power, connect GPIO0 (labeled `0/D5`) to GND, power the board back up,
+and retry the upload.
+
+The FireBeetle 2 ESP32-C6 connects through the chip's native USB port, which
+disappears while the board is in deep sleep and drops briefly during the
+light sleep used while the panel refreshes. If an upload cannot find the board
+or fails to connect, hold the BOOT button (GPIO9), press and release RST, then
+release BOOT and retry the upload. Reopen the serial monitor after the board
+wakes if the port reconnects.
 
 The device wrapper also accepts the corresponding port for `monitor` and
 `flash-monitor`.

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-ESP32 e-paper weather display (PlatformIO, pioarduino platform: Arduino core 3.3.11 compiled as an ESP-IDF 5.5.5 component).
+ESP32 e-paper weather display (PlatformIO, pioarduino platform 55.03.313: Arduino core 3.3.13 compiled as an ESP-IDF 5.5.6 component).
 
 ## Build
 
@@ -9,22 +9,34 @@ PlatformIO is NOT on `PATH`; use the project virtualenv binary:
 ```sh
 ~/.platformio/penv/bin/pio run -e lolin_d32
 ~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32e
+~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32c6
 ```
 
-- Supported hardware environments: `lolin_d32` (board `lolin_d32`) and
-  `dfrobot_firebeetle2_esp32e` (board `dfrobot_firebeetle2_esp32e`); both use
-  the `arduino, espidf` framework and run the ESP32 at 80 MHz.
-- `lolin_d32` remains the default environment. FireBeetle uses the original
-  project's pinout through `devices/firebeetle2.example.yml`.
-- Verify: builds must end with `[SUCCESS]`. Typical footprint: RAM ~33% (106 KB / 320 KB), Flash ~47% (1.5 MB / 3 MB).
-- Upload to device: `~/.platformio/penv/bin/pio run -e <environment> -t upload`; serial monitor: `-t monitor` (115200 baud).
+- Supported hardware environments: `lolin_d32` (board `lolin_d32`),
+  `dfrobot_firebeetle2_esp32e` (board `dfrobot_firebeetle2_esp32e`), and
+  `dfrobot_firebeetle2_esp32c6` (board `dfrobot_firebeetle2_esp32c6`, a
+  single-core RISC-V ESP32-C6); all use the `arduino, espidf` framework and run
+  the CPU at 80 MHz.
+- `lolin_d32` remains the default environment. FireBeetle 2 ESP32-E uses the
+  original project's pinout through `devices/firebeetle2.example.yml`;
+  FireBeetle 2 ESP32-C6 uses its own pinout through
+  `devices/firebeetle2-c6.example.yml` (every pin set explicitly, since the
+  schema's pin defaults are ESP32 pins).
+- Keep chip-specific code target-portable with ESP-IDF capability macros rather
+  than board names: the e-paper BUSY light-sleep wakeup uses EXT0 when
+  `SOC_PM_SUPPORT_EXT0_WAKEUP` (ESP32) and the GPIO wakeup source otherwise
+  (ESP32-C6); battery ADC calibration uses curve fitting when
+  `ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED` and line fitting otherwise.
+- Verify: builds must end with `[SUCCESS]`. Typical footprint with the example configs: ESP32 boards RAM ~29% (94 KB / 320 KB), Flash ~55% (1.7 MB / 3 MB); ESP32-C6 RAM ~29% (96 KB / 320 KB), Flash ~61% (1.9 MB / 3 MB).
+- Toolchain: PlatformIO Core 6.2 (SCons 4.11) needs pioarduino platform 55.03.312 or newer. Keep the `platform` URL in `platformio.ini` and the `platformio==` pins in `.github/workflows/build.yaml` and `test/docker/Dockerfile` in step. After changing the Dockerfile, run `docker rmi esp32-weather-epd-test` so `test/run_tests_docker.sh` rebuilds the image.
+- Upload to device: `~/.platformio/penv/bin/pio run -e <environment> -t upload`; serial monitor: `-t monitor` (115200 baud). The ESP32-C6 board logs over native USB CDC: its board definition's `build.extra_flags` (`ARDUINO_USB_MODE=1`, `ARDUINO_USB_CDC_ON_BOOT=1`) reach the IDF-compiled Arduino core because PlatformIO applies board flags before building frameworks.
 
 ## ESP-IDF configuration
 
 - The platform (`framework = arduino, espidf`) builds Arduino as an ESP-IDF component, so ESP-IDF options are configurable.
 - `sdkconfig.defaults` is the source of truth for the ESP-IDF side (CPU frequency, flash size, partition table, mbedTLS options, Arduino autostart/variant); the full expanded config lands in the generated `sdkconfig.<env>` (build artifact).
 - Change options in `sdkconfig.defaults`, or interactively with `~/.platformio/penv/bin/pio run -e lolin_d32 -t menuconfig`.
-- Gotchas: `CONFIG_MBEDTLS_PSK_MODES=y` + `CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y` are required by Arduino 3.x `NetworkClientSecure` (its `ssl_client.cpp` compiles out otherwise → undefined references at link). `CONFIG_ARDUINO_VARIANT` is selected per environment (`"d32"` for Lolin and `"dfrobot_firebeetle2_esp32e"` for FireBeetle) to supply board-specific defines such as `LED_BUILTIN`.
+- Gotchas: `CONFIG_MBEDTLS_PSK_MODES=y` + `CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y` are required by Arduino 3.x `NetworkClientSecure` (its `ssl_client.cpp` compiles out otherwise → undefined references at link). `CONFIG_ARDUINO_VARIANT` is selected per environment (`"d32"` for Lolin, `"dfrobot_firebeetle2_esp32e"` for FireBeetle 2 ESP32-E, and `"dfrobot_firebeetle2_esp32c6"` for FireBeetle 2 ESP32-C6) to supply board-specific defines such as `LED_BUILTIN`. `sdkconfig.defaults` is shared by all targets; options a target lacks are ignored for that target.
 
 ## Testing
 
@@ -36,7 +48,7 @@ bash test/run_tests_docker.sh --config owm3 -v
 bash test/run_tests_docker.sh --config openmeteo --config noaa
 ```
 
-- One Unity env: `lolin_d32_qemu` (board `lolin_d32`), run one selected registry configuration at a time. The config is baked into the firmware at compile time, so `test/run_tests.sh` reuses the env once per selected config and selects exactly one compatible root suite with `-f`; the mapping comes from `test/configs/index.yml`. Each root has a single driver and feature-level `.inc` modules, so all cases for that config share one build, boot, and Unity session. The provider combinations intentionally differ; do not collect incompatible roots together. All selected runs execute; the script exits non-zero if any selected run failed. The run must end with all test cases succeeding.
+- One Unity env: `lolin_d32_qemu` (board `lolin_d32`), run one selected registry configuration at a time. QEMU tests cover the ESP32 target only (the image ships `qemu-system-xtensa`); the ESP32-C6 environment is verified by building it. The config is baked into the firmware at compile time, so `test/run_tests.sh` reuses the env once per selected config and selects exactly one compatible root suite with `-f`; the mapping comes from `test/configs/index.yml`. Each root has a single driver and feature-level `.inc` modules, so all cases for that config share one build, boot, and Unity session. The provider combinations intentionally differ; do not collect incompatible roots together. All selected runs execute; the script exits non-zero if any selected run failed. The run must end with all test cases succeeding.
 - Test configs are **committed and pinned** (`test/configs/*.yml`); test builds must never depend on the untracked local `config.yml`. Adding a config variant = a new pinned `.yml`, a matching root under `test/src/`, and one entry in `test/configs/index.yml`; do not add another per-config shell or CI block.
 - The env compiles `src/` together with the tests (`test_build_src = yes`); `main.cpp` is excluded via `#if !defined(PIO_UNIT_TESTING)`. Test suite discovery and mapping come from `test/configs/index.yml`; each compatible configuration root under `test/src/` contains its `test_<config>.cpp` driver plus feature-level `.inc` modules and fixtures. Add a new configuration variant as a new root and registry entry; do not collect incompatible roots together. `test_dir = test/src` keeps the test infrastructure outside the build. The shared read-only stream helper over a String lives in `test/src/string_stream.h` (include it as `"../string_stream.h"`).
 - `PIO_UNIT_TESTING` is set via `build_src_flags` in the qemu env: pioarduino compiles `src/` through the IDF build, which does not receive the macro PlatformIO's test runner adds for libraries.
