@@ -32,7 +32,14 @@
 #define DISP_HEIGHT 480
 #define BUSY_LEVEL LOW
 #include <GxEPD2_BW.h>
-extern GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT> display;
+#if EPD_FAST_REFRESH
+// The GDEY075T7 driver forces the panel's fast full-refresh waveform (~1.2 s,
+// one short flash) instead of the temperature-compensated one (~4.2 s).
+using EpdBwV2Driver = GxEPD2_750_GDEY075T7;
+#else
+using EpdBwV2Driver = GxEPD2_750_T7;
+#endif
+extern GxEPD2_BW<EpdBwV2Driver, EpdBwV2Driver::HEIGHT> display;
 #endif
 #ifdef EPD_PANEL_GENERIC_3C_B
 #define DISP_WIDTH 800

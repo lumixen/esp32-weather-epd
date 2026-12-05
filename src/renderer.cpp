@@ -45,7 +45,7 @@
 #include "icons/icons_196x196.h"
 
 #ifdef EPD_PANEL_GENERIC_BW_V2
-GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT> display(GxEPD2_750_T7(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
+GxEPD2_BW<EpdBwV2Driver, EpdBwV2Driver::HEIGHT> display(EpdBwV2Driver(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
                                                                       PIN_EPD_BUSY));
 #endif
 #ifdef EPD_PANEL_GENERIC_3C_B
