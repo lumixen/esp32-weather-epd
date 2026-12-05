@@ -288,8 +288,9 @@ one fetch operation when a service uses separate endpoints internally.
 
 Each capability can have at most one owner. The current, hourly, and daily
 forecast capabilities are required. Air quality is required when `AIR_QUALITY`
-is present in `rendering.leftPanelLayout`. Alerts and local sensor capabilities are
-optional. The configuration validator rejects unknown providers, duplicate
+is present in `rendering.leftPanelLayout`, and the matching local sensor
+capability is required for the indoor items `INTEMPERATURE`, `INHUMIDITY`, and
+`INPRESSURE`. Otherwise alerts and local sensor capabilities are optional. The configuration validator rejects unknown providers, duplicate
 capability ownership, missing required capabilities, and unsupported
 precipitation settings.
 

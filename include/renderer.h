@@ -100,3 +100,5 @@ void drawCurrentVisibility(const current_t &current);
 void drawCurrentWind(const current_t &current);
 void drawCurrentDewpoint(const current_t &current);
 void drawCurrentInPressure(std::optional<float> inPressure);
+void drawCurrentInTemperature(std::optional<float> inTemperature);
+void drawCurrentInHumidity(std::optional<float> inHumidity);

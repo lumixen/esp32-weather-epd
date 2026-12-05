@@ -64,6 +64,14 @@ CAPABILITIES: dict[str, CapabilitySpec] = {
 
 REQUIRED_FORECAST = {"current_forecast", "hourly_forecast", "daily_forecast"}
 
+# Left-panel items that can only show data owned by a configured provider.
+LEFT_PANEL_REQUIRED_CAPABILITIES = {
+    "AIR_QUALITY": "air_quality",
+    "INTEMPERATURE": "in_temperature",
+    "INHUMIDITY": "in_humidity",
+    "INPRESSURE": "in_pressure",
+}
+
 
 def effective_capabilities(provider: Any) -> set[str]:
     spec = CAPABILITIES.get(provider.provider)
@@ -147,8 +155,9 @@ def validate_capabilities(config):
                 owners[tag] = owner
 
     required = set(REQUIRED_FORECAST)
-    if "AIR_QUALITY" in config.rendering.leftPanelLayout.values():
-        required.add("air_quality")
+    for item in config.rendering.leftPanelLayout.values():
+        if item in LEFT_PANEL_REQUIRED_CAPABILITIES:
+            required.add(LEFT_PANEL_REQUIRED_CAPABILITIES[item])
     missing = sorted(required - owners.keys())
     if missing:
         errors.append("missing required provider data capability/capabilities: " + ", ".join(missing))

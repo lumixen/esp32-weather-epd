@@ -827,6 +827,64 @@ void drawCurrentVisibility(const current_t &current) {
 #endif
   // end drawCurrentInPressure
 
+// drawCurrentInTemperature
+#ifdef POS_INTEMPERATURE
+  void drawCurrentInTemperature(std::optional<float> inTemperature) {
+    String dataStr;
+    int PosX = (POS_INTEMPERATURE % 2);
+    int PosY = static_cast<int>(POS_INTEMPERATURE / 2);
+
+    // icons
+    display.drawInvertedBitmap(162 * PosX, 204 + (48 + 8) * PosY, house_thermometer_48x48, 48, 48, GxEPD_BLACK);
+
+    // labels
+    display.setFont(&FONT_7pt8b);
+    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, TXT_INDOOR_TEMPERATURE, LEFT);
+
+    // indoor temperature
+    display.setFont(&FONT_12pt8b);
+    if (inTemperature.has_value()) {
+#ifdef UNITS_TEMP_KELVIN
+      dataStr = String(std::round(celsius_to_kelvin(inTemperature.value()) * 10) / 10.0f, 1) + "K";
+#endif
+#ifdef UNITS_TEMP_CELSIUS
+      dataStr = String(std::round(inTemperature.value() * 10) / 10.0f, 1) + "\260C";
+#endif
+#ifdef UNITS_TEMP_FAHRENHEIT
+      dataStr = String(static_cast<int>(std::round(celsius_to_fahrenheit(inTemperature.value())))) + "\260F";
+#endif
+    } else {
+      dataStr = "--";
+    }
+    drawString(48 + (162 * PosX), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, dataStr, LEFT);
+  }
+#endif
+  // end drawCurrentInTemperature
+
+// drawCurrentInHumidity
+#ifdef POS_INHUMIDITY
+  void drawCurrentInHumidity(std::optional<float> inHumidity) {
+    String dataStr;
+    int PosX = (POS_INHUMIDITY % 2);
+    int PosY = static_cast<int>(POS_INHUMIDITY / 2);
+
+    // icons
+    display.drawInvertedBitmap(162 * PosX, 204 + (48 + 8) * PosY, house_humidity_48x48, 48, 48, GxEPD_BLACK);
+
+    // labels
+    display.setFont(&FONT_7pt8b);
+    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, TXT_INDOOR_HUMIDITY, LEFT);
+
+    // indoor humidity
+    display.setFont(&FONT_12pt8b);
+    dataStr = inHumidity.has_value() ? String(static_cast<int>(std::round(inHumidity.value()))) : "--";
+    drawString(48 + (162 * PosX), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, dataStr, LEFT);
+    display.setFont(&FONT_8pt8b);
+    drawString(display.getCursorX(), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, "%", LEFT);
+  }
+#endif
+  // end drawCurrentInHumidity
+
   // End defining functions for left panel.
 
   /* This function is responsible for drawing the current conditions and
@@ -939,6 +997,14 @@ void drawCurrentVisibility(const current_t &current) {
 
 #ifdef POS_INPRESSURE
     drawCurrentInPressure(inPressure);
+#endif
+
+#ifdef POS_INTEMPERATURE
+    drawCurrentInTemperature(report.sensor.temperature);
+#endif
+
+#ifdef POS_INHUMIDITY
+    drawCurrentInHumidity(report.sensor.humidity);
 #endif
     // end drawing left panel
   }  // end drawCurrentConditions
