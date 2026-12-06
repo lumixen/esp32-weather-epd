@@ -48,10 +48,14 @@ jobs:
         uses: actions/cache@v4
         with:
           # Build artifacts are board-specific; cache only PlatformIO's
-          # packages and toolchains, which are shared by all board jobs.
+          # packages and toolchains. The key includes the environment because
+          # the ESP32 (Xtensa) and ESP32-C6 (RISC-V) jobs install different
+          # toolchains and only one job can save a given key. The shared
+          # prefix remains a fallback for a first run.
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-build-${{ hashFiles('platformio.ini', 'sdkconfig.defaults', 'partitions/huge_app.csv') }}
+          key: ${{ runner.os }}-pio-build-${{ matrix.environment }}-${{ hashFiles('platformio.ini', 'sdkconfig.defaults', 'partitions/huge_app.csv') }}
           restore-keys: |
+            ${{ runner.os }}-pio-build-${{ matrix.environment }}-
             ${{ runner.os }}-pio-build-
 
       - name: Install PlatformIO Core
