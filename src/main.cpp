@@ -84,9 +84,9 @@ void showErrorScreen(const uint8_t *bitmap_196x196, const String &errMsgLn1, con
   do {
     drawError(bitmap_196x196, errMsgLn1, errMsgLn2);
   } while (display.nextPage());
-  // GxEPD2 only logs a BUSY timeout. If the panel is still busy, the refresh
-  // did not complete, so do not remember this screen as displayed.
-  const bool refreshCompleted = digitalRead(PIN_EPD_BUSY) != BUSY_LEVEL;
+  // GxEPD2 only logs a BUSY timeout. If any BUSY wait of this render failed,
+  // the screen may be incomplete, so do not remember it as displayed.
+  const bool refreshCompleted = epdRefreshCompleted();
   powerOffDisplay();
   shownErrorScreenHash = refreshCompleted ? hash : 0;
 }

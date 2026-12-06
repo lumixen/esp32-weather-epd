@@ -197,6 +197,11 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
 #endif
   } else {
     LOG_WARNING("%s '%s'", TXT_COULD_NOT_CONNECT_TO, WIFI_SSID);
+#if !WIFI_SCAN
+    // Scan on the next wake, e.g. when the cached access point associated but
+    // never assigned an address while another access point could.
+    wifiJoinCache.magic = 0;
+#endif
   }
   return connection_status;
 }  // startWiFi

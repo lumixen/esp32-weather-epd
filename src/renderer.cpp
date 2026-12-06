@@ -90,21 +90,37 @@ static void disableEpdBusyWakeup() {
 }
 
 // Longest light sleep per BUSY wait. The panel's BUSY wakeup normally ends the
-// sleep much earlier; this timer only lets GxEPD2's busy timeout (which cannot
-// run while the CPU sleeps) end a wait on a stuck BUSY line.
-static constexpr uint64_t EPD_BUSY_SLEEP_MAX_US = 10ULL * 1000000ULL;
+// sleep; this timer only lets GxEPD2's busy timeout (which cannot run while the
+// CPU sleeps) end a wait on a stuck BUSY line. It is longer than every
+// supported panel's normal refresh (up to 40 s) and at least as long as every
+// GxEPD2 busy timeout used here (10-60 s), so it only fires on a stuck line.
+static constexpr uint64_t EPD_BUSY_SLEEP_MAX_US = 60ULL * 1000000ULL;
+
+// Set when a BUSY wait failed since the last initDisplay(). GxEPD2 checks its
+// busy timeout only after this callback returns, so a wait can time out only
+// after a light sleep that ended with BUSY still asserted (the timer above).
+static bool epdBusyWaitFailed = false;
 
 // Callback function for light sleep while epaper driver is busy.
 void beginLightSleep(const void *) {
   LOG_DEBUG("Entering light sleep at %ss", String(millis() / 1000.0, 1).c_str());
   Serial.flush();  // Ensure all serial output is sent before sleeping
   esp_sleep_enable_timer_wakeup(EPD_BUSY_SLEEP_MAX_US);
-  esp_light_sleep_start();
+  const bool slept = esp_light_sleep_start() == ESP_OK;
   // Disarm at once so the timer cannot leak into a later deep sleep (the
   // critically-low-battery deep sleep has no wakeup source on purpose).
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  if (slept && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER && digitalRead(PIN_EPD_BUSY) == BUSY_LEVEL) {
+    epdBusyWaitFailed = true;
+    LOG_WARNING("E-paper BUSY still active after %llus of light sleep", EPD_BUSY_SLEEP_MAX_US / 1000000ULL);
+  }
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
 }
+
+/* Returns true if every BUSY wait since the last initDisplay() ended with the
+ * panel ready (no GxEPD2 busy timeout), i.e. the last refresh completed.
+ */
+bool epdRefreshCompleted() { return !epdBusyWaitFailed && digitalRead(PIN_EPD_BUSY) != BUSY_LEVEL; }
 
 /* Keep the e-paper output pins driven during light sleep. Targets with the
  * ESP-IDF light-sleep GPIO reset workaround (e.g. ESP32-C6) otherwise isolate
@@ -245,6 +261,7 @@ void drawMultiLnString(int16_t x, int16_t y, const String &text, alignment_t ali
 /* Initialize e-paper display
  */
 void initDisplay() {
+  epdBusyWaitFailed = false;
   pinMode(PIN_EPD_PWR, OUTPUT);
   digitalWrite(PIN_EPD_PWR, HIGH);
   // GxEPD2's init() presets the RST/DC/CS pins with digitalWrite before its
