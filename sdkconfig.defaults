@@ -60,7 +60,10 @@ CONFIG_MBEDTLS_ECP_DP_CURVE25519_ENABLED=n
 # Precomputed generator tables in flash speed up software EC signature checks
 # (such as P-384 certificate chains) and key generation 3-4x.
 CONFIG_MBEDTLS_ECP_FIXED_POINT_OPTIM=y
-# Skip the ARP conflict probes on the DHCP-offered address (~1 s per wake).
+# Skip the client's ARP conflict probes on the DHCP-offered address (1-2 s per
+# wake). This relies on the DHCP server not offering an address in use: a host
+# with a static address inside the DHCP range would conflict with the display.
+# Remove this line to restore the default ARP check.
 CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
 # Send the first SNTP request at once instead of after a random 0-5 s delay,
 # and keep the configured fallback server (the default keeps only one).

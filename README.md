@@ -402,8 +402,15 @@ The firmware keeps each wake short:
 - The CPU runs at 160 MHz only while the HTTPS requests run, and at 80 MHz
   otherwise.
 - The WiFi access point and channel are remembered across deep sleep, so the
-  next join skips the channel scan (not when `wifi` sets `scan: true`). DHCP
-  skips the address-conflict probe, and NTP skips its random start-up delay.
+  next join skips the channel scan (not when `wifi` sets `scan: true`). NTP
+  skips its random start-up delay.
+- DHCP skips the client's address-conflict probe, which takes 1–2 s. Many
+  DHCP servers, such as the dnsmasq in many home routers, check an address
+  before offering it. If yours does not and another device has a static
+  address inside the DHCP range, the two devices can end up with the same
+  address. Keep static addresses outside the DHCP range, set `wifi.staticIp`,
+  or delete `CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y` from
+  `sdkconfig.defaults` to restore the probe.
 - The board light-sleeps while the panel refreshes, and an error screen that
   is already displayed is not drawn again.
 

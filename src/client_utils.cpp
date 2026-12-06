@@ -149,7 +149,9 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
   const uint8_t *configuredBssid = nullptr;
 #endif
 
-  // WIFI_TIMEOUT covers both the cached and the scanning join attempt.
+  // A stale cache must not make a join fail that a normal join would finish:
+  // DHCP after a cached association keeps the deadline a normal join would
+  // have, and a scanning join after a failed cached one gets WIFI_TIMEOUT anew.
   unsigned long joinStartTime = millis();
   wl_status_t connection_status = WL_DISCONNECTED;
   bool awaitingDhcp = false;
@@ -158,7 +160,7 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
     const uint8_t *bssid = (configuredBssid != nullptr) ? configuredBssid : wifiJoinCache.bssid;
     LOG_DEBUG("Joining the last access point on channel %d", static_cast<int>(wifiJoinCache.channel));
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD, wifiJoinCache.channel, bssid);
-    connection_status = waitForWiFi(std::min(WIFI_CACHED_CONNECT_TIMEOUT_MS, WIFI_TIMEOUT / 2));
+    connection_status = waitForWiFi(std::min(WIFI_CACHED_CONNECT_TIMEOUT_MS, WIFI_TIMEOUT));
     if (connection_status != WL_CONNECTED) {
       // WL_CONNECTED is only reported once DHCP has assigned an address. If the
       // access point is already associated, keep this join and give DHCP the
@@ -168,6 +170,7 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
         LOG_INFO("Last access point not reachable, scanning");
         wifiJoinCache.magic = 0;
         WiFi.disconnect();  // stop the pending attempt before reconfiguring
+        joinStartTime = millis();
       }
     }
   }

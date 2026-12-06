@@ -296,6 +296,9 @@ void initDisplay() {
     display.epd2.setBusyCallback(beginLightSleep);  // Set busy callback for light sleep during rendering
   } else {
     LOG_CRITICAL("Failed to configure wakeup source for light sleep");
+    // Without the callback, GxEPD2's polling busy timeouts cannot be observed,
+    // so do not report this render as complete.
+    epdBusyWaitFailed = true;
   }
   return;
 }  // end initDisplay
