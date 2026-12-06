@@ -84,17 +84,23 @@ void showErrorScreen(const uint8_t *bitmap_196x196, const String &errMsgLn1, con
   do {
     drawError(bitmap_196x196, errMsgLn1, errMsgLn2);
   } while (display.nextPage());
+  // GxEPD2 only logs a BUSY timeout. If the panel is still busy, the refresh
+  // did not complete, so do not remember this screen as displayed.
+  const bool refreshCompleted = digitalRead(PIN_EPD_BUSY) != BUSY_LEVEL;
   powerOffDisplay();
-  shownErrorScreenHash = hash;
+  shownErrorScreenHash = refreshCompleted ? hash : 0;
 }
 
 /* Put esp32 into ultra low-power deep sleep (<11μA).
  * Aligns wake time to the minute. Sleep times defined in config.
  */
 void beginDeepSleep(unsigned long startTime, tm *timeInfo) {
-  // Do not wait for the clock: WiFi is already off, so a clock that is not set
-  // now will not become set (the default timeout would add 5 s awake).
-  if (!getLocalTime(timeInfo, 0)) {
+  // Snapshot the clock without waiting: WiFi is already off, so a clock that is
+  // not set now will not become set. getLocalTime() would wait 5 s, and with a
+  // 0 ms timeout it can return without reading the clock at all.
+  time_t now = time(nullptr);
+  localtime_r(&now, timeInfo);
+  if (timeInfo->tm_year <= (2016 - 1900)) {  // same validity check as getLocalTime()
     LOG_WARNING("%s", TXT_REFERENCING_OLDER_TIME_NOTICE);
   }
 

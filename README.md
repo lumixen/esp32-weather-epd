@@ -402,8 +402,8 @@ The firmware keeps each wake short:
 - The CPU runs at 160 MHz only while the HTTPS requests run, and at 80 MHz
   otherwise.
 - The WiFi access point and channel are remembered across deep sleep, so the
-  next join skips the channel scan (not with `wifi.scan: true`). DHCP skips
-  the address-conflict probe, and NTP skips its random start-up delay.
+  next join skips the channel scan (not when `wifi` sets `scan: true`). DHCP
+  skips the address-conflict probe, and NTP skips its random start-up delay.
 - The board light-sleeps while the panel refreshes, and an error screen that
   is already displayed is not drawn again.
 

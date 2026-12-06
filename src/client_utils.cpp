@@ -152,6 +152,7 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
   // WIFI_TIMEOUT covers both the cached and the scanning join attempt.
   unsigned long joinStartTime = millis();
   wl_status_t connection_status = WL_DISCONNECTED;
+  bool awaitingDhcp = false;
   if (wifiJoinCache.magic == WIFI_JOIN_CACHE_MAGIC) {
     // A configured BSSID takes precedence; the cache then supplies its channel.
     const uint8_t *bssid = (configuredBssid != nullptr) ? configuredBssid : wifiJoinCache.bssid;
@@ -159,16 +160,24 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD, wifiJoinCache.channel, bssid);
     connection_status = waitForWiFi(std::min(WIFI_CACHED_CONNECT_TIMEOUT_MS, WIFI_TIMEOUT / 2));
     if (connection_status != WL_CONNECTED) {
-      LOG_INFO("Last access point not reachable, scanning");
-      wifiJoinCache.magic = 0;
-      WiFi.disconnect();  // stop the pending attempt before reconfiguring
+      // WL_CONNECTED is only reported once DHCP has assigned an address. If the
+      // access point is already associated, keep this join and give DHCP the
+      // rest of the timeout rather than starting over with a scan.
+      awaitingDhcp = WiFi.STA.connected();
+      if (!awaitingDhcp) {
+        LOG_INFO("Last access point not reachable, scanning");
+        wifiJoinCache.magic = 0;
+        WiFi.disconnect();  // stop the pending attempt before reconfiguring
+      }
     }
   }
 
   if (connection_status != WL_CONNECTED) {
     unsigned long elapsed = millis() - joinStartTime;
     unsigned long remaining = (elapsed < WIFI_TIMEOUT) ? WIFI_TIMEOUT - elapsed : 0;
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD, 0, configuredBssid);
+    if (!awaitingDhcp) {
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD, 0, configuredBssid);
+    }
     LOG_DEBUG("Waiting for WiFi connection (timeout %lu ms)", remaining);
     connection_status = waitForWiFi(remaining);
   }
