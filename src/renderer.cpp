@@ -1107,17 +1107,18 @@ void drawCurrentVisibility(const current_t &current) {
       weather_alert_t &cur_alert = alerts[alert_indices[0]];
       display.drawInvertedBitmap(196, 8, getAlertBitmap48(cur_alert), 48, 48, COLORS_ALERT);
       // must be called after getAlertBitmap
-      toTitleCase(cur_alert.event);
+      String alertLabel = getAlertDisplayLabel(cur_alert);
+      toTitleCase(alertLabel);
 
       display.setFont(&FONT_14pt8b);
-      if (getStringWidth(cur_alert.event) <= max_w) {  // Fits on a single line, draw along bottom
-        drawString(196 + 48 + 4, 24 + 8 - 12 + 20 + 1, cur_alert.event, LEFT);
+      if (getStringWidth(alertLabel) <= max_w) {  // Fits on a single line, draw along bottom
+        drawString(196 + 48 + 4, 24 + 8 - 12 + 20 + 1, alertLabel, LEFT);
       } else {  // use smaller font
         display.setFont(&FONT_12pt8b);
-        if (getStringWidth(cur_alert.event) <= max_w) {  // Fits on a single line with smaller font, draw along bottom
-          drawString(196 + 48 + 4, 24 + 8 - 12 + 17 + 1, cur_alert.event, LEFT);
+        if (getStringWidth(alertLabel) <= max_w) {  // Fits on a single line with smaller font, draw along bottom
+          drawString(196 + 48 + 4, 24 + 8 - 12 + 17 + 1, alertLabel, LEFT);
         } else {  // Does not fit on a single line, draw higher to allow room for 2nd line
-          drawMultiLnString(196 + 48 + 4, 24 + 8 - 12 + 17 - 11, cur_alert.event, LEFT, max_w, 2, 23);
+          drawMultiLnString(196 + 48 + 4, 24 + 8 - 12 + 17 - 11, alertLabel, LEFT, max_w, 2, 23);
         }
       }
     }  // end 1 alert
@@ -1131,9 +1132,10 @@ void drawCurrentVisibility(const current_t &current) {
 
         display.drawInvertedBitmap(196, (i * 32), getAlertBitmap32(cur_alert), 32, 32, COLORS_ALERT);
         // must be called after getAlertBitmap
-        toTitleCase(cur_alert.event);
+        String alertLabel = getAlertDisplayLabel(cur_alert);
+        toTitleCase(alertLabel);
 
-        drawMultiLnString(196 + 32 + 3, 5 + 17 + (i * 32), cur_alert.event, LEFT, max_w, 1, 0);
+        drawMultiLnString(196 + 32 + 3, 5 + 17 + (i * 32), alertLabel, LEFT, max_w, 1, 0);
       }  // end for-loop
     }  // end 2 alerts
 
