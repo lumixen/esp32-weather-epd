@@ -97,6 +97,18 @@ void beginLightSleep(const void *) {
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
 }
 
+/* Keep the e-paper output pins driven during light sleep. Targets with the
+ * ESP-IDF light-sleep GPIO reset workaround (e.g. ESP32-C6) otherwise isolate
+ * every pin except the BUSY wakeup pin while the panel refreshes, so the power,
+ * chip-select and reset lines would float. On targets without it this is a
+ * no-op.
+ */
+static void keepEpdPinsDrivenInLightSleep() {
+  for (int pin : {PIN_EPD_PWR, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_SCK, PIN_EPD_MOSI}) {
+    gpio_sleep_sel_dis(static_cast<gpio_num_t>(pin));
+  }
+}
+
 /* Returns the string width in pixels
  */
 uint16_t getStringWidth(const String &text) {
@@ -244,6 +256,7 @@ void initDisplay() {
   // remap spi
   SPI.end();
   SPI.begin(PIN_EPD_SCK, PIN_EPD_MISO, PIN_EPD_MOSI, PIN_EPD_CS);
+  keepEpdPinsDrivenInLightSleep();
 
   display.setRotation(0);
   display.setTextSize(1);
