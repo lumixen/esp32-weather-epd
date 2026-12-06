@@ -9,7 +9,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # Build both boards on Ubuntu, while retaining Lolin coverage on the
+      # Build every board on Ubuntu, while retaining Lolin coverage on the
       # macOS and Windows runners.
       matrix:
         include:
@@ -21,6 +21,10 @@ jobs:
             board_name: FireBeetle 2 ESP32-E
             environment: dfrobot_firebeetle2_esp32e
             config: devices/firebeetle2.example.yml
+          - os: ubuntu-latest
+            board_name: FireBeetle 2 ESP32-C6
+            environment: dfrobot_firebeetle2_esp32c6
+            config: devices/firebeetle2-c6.example.yml
           - os: macos-latest
             board_name: Lolin D32
             environment: lolin_d32
@@ -44,16 +48,20 @@ jobs:
         uses: actions/cache@v4
         with:
           # Build artifacts are board-specific; cache only PlatformIO's
-          # packages and toolchains, which are shared by all board jobs.
+          # packages and toolchains. The key includes the environment because
+          # the ESP32 (Xtensa) and ESP32-C6 (RISC-V) jobs install different
+          # toolchains and only one job can save a given key. The shared
+          # prefix remains a fallback for a first run.
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-build-${{ hashFiles('platformio.ini', 'sdkconfig.defaults', 'partitions/huge_app.csv') }}
+          key: ${{ runner.os }}-pio-build-${{ matrix.environment }}-${{ hashFiles('platformio.ini', 'sdkconfig.defaults', 'partitions/huge_app.csv') }}
           restore-keys: |
+            ${{ runner.os }}-pio-build-${{ matrix.environment }}-
             ${{ runner.os }}-pio-build-
 
       - name: Install PlatformIO Core
-        # PlatformIO 6.2 pulls SCons 4.11, which is incompatible with the
-        # pioarduino platform used by this project.
-        run: pip install platformio==6.1.19
+        # PlatformIO 6.2 runs SCons 4.11, which requires pioarduino platform
+        # 55.03.312 or newer (pinned in platformio.ini). Keep both in step.
+        run: pip install platformio==6.2.0
 
       - name: Build PlatformIO Project
         env:

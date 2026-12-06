@@ -15,7 +15,7 @@ CONFIG_ESP_TASK_WDT_TIMEOUT_S=60
 # MCU frequency 240MHz -> 80MHz (better power efficiency).
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_80=y
 
-# Both supported ESP32 boards use 4MB flash.
+# All supported boards use 4MB flash.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_ESPTOOLPY_HEADER_FLASHSIZE_UPDATE=y
 

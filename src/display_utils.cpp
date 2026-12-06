@@ -59,8 +59,9 @@ bool readBatteryVoltage(uint32_t &batteryVoltage) {
     if (adc_oneshot_new_unit(&unit_cfg, &adc_unit) != ESP_OK) {
       return false;
     }
-    // The Esp32-E V1.0's ADC is 12 bit, and uses 11db attenuation, which gives
-    // it a measurable input voltage range of 150mV to 2450mV.
+    // Read the battery divider with 12-bit resolution and the highest (12 dB)
+    // attenuation; the halved battery voltage stays inside the measurable range
+    // on every supported chip.
     adc_oneshot_chan_cfg_t chan_cfg = {
         .atten = ADC_ATTEN_DB_12,
         .bitwidth = ADC_BITWIDTH_12,
@@ -79,6 +80,18 @@ bool readBatteryVoltage(uint32_t &batteryVoltage) {
     } else {
       LOG_DEBUG("ADC Cal unsupported scheme");
     }
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    // Newer chips (e.g. ESP32-C6) provide curve-fitting calibration only.
+    adc_cali_curve_fitting_config_t cali_cfg = {
+        .unit_id = unit_id,
+        .chan = adc_channel,
+        .atten = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_12,
+    };
+    if (adc_cali_create_scheme_curve_fitting(&cali_cfg, &adc_cali) != ESP_OK) {
+      return false;
+    }
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
     adc_cali_line_fitting_config_t cali_cfg = {
         .unit_id = unit_id,
         .atten = ADC_ATTEN_DB_12,
@@ -88,6 +101,9 @@ bool readBatteryVoltage(uint32_t &batteryVoltage) {
     if (adc_cali_create_scheme_line_fitting(&cali_cfg, &adc_cali) != ESP_OK) {
       return false;
     }
+#else
+#error "No supported ADC calibration scheme for this target"
+#endif
   }
 
   int adc_val = 0;
