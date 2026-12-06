@@ -155,12 +155,19 @@ def validate_capabilities(config):
                 owners[tag] = owner
 
     required = set(REQUIRED_FORECAST)
-    for item in config.rendering.leftPanelLayout.values():
-        if item in LEFT_PANEL_REQUIRED_CAPABILITIES:
-            required.add(LEFT_PANEL_REQUIRED_CAPABILITIES[item])
+    needed_by = {}  # capability -> left-panel slots that need it
+    for slot, item in sorted(config.rendering.leftPanelLayout.items()):
+        tag = LEFT_PANEL_REQUIRED_CAPABILITIES.get(item)
+        if tag is not None:
+            required.add(tag)
+            needed_by.setdefault(tag, []).append(f"slot {slot}: {item}")
     missing = sorted(required - owners.keys())
     if missing:
-        errors.append("missing required provider data capability/capabilities: " + ", ".join(missing))
+        described = [
+            f"{tag} (needed by rendering.leftPanelLayout {', '.join(needed_by[tag])})" if tag in needed_by else tag
+            for tag in missing
+        ]
+        errors.append("missing required provider data capability/capabilities: " + ", ".join(described))
     validate_precipitation_support(config, errors)
     if errors:
         raise ValueError("; ".join(errors))
