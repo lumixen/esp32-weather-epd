@@ -199,6 +199,30 @@ void toTitleCase(String &text) {
   return;
 }  // end toTitleCase
 
+/* Returns the alert event when it is a readable title, falling back to the
+ * provider's hazard tag when the event is encoded as key=value metadata.
+ */
+String getAlertDisplayLabel(const weather_alert_t &alert) {
+  String label = alert.event;
+  label.trim();
+
+  const int equals = label.indexOf('=');
+  bool machineGenerated = equals > 0;
+  for (int i = 0; machineGenerated && i < equals; ++i) {
+    const char c = label.charAt(i);
+    const bool keyCharacter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    if (!keyCharacter) {
+      machineGenerated = false;
+    }
+  }
+
+  if ((label.isEmpty() || machineGenerated) && !alert.tags.isEmpty()) {
+    label = alert.tags;
+    label.trim();
+  }
+  return label;
+}  // end getAlertDisplayLabel
+
 /* Takes a String and truncates at any of these characters ,.( and trims any
  * trailing whitespace.
  *
