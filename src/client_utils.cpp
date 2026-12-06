@@ -209,6 +209,18 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
   return connection_status;
 }  // startWiFi
 
+/* Forget the access point remembered by startWiFi(), so the next wake joins
+ * without it. Call after a network failure past the join (time sync or a
+ * required request): the access point may have lost its upstream connection
+ * while another one with the same SSID still works. A configured BSSID is
+ * still used.
+ */
+void forgetWiFiAccessPoint() {
+#if !WIFI_SCAN
+  wifiJoinCache.magic = 0;
+#endif
+}  // forgetWiFiAccessPoint
+
 /* Disconnect and power-off WiFi.
  */
 void killWiFi() {

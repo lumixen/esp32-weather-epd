@@ -177,6 +177,7 @@ void handleNetworkError(const unsigned char *icon, const String &statusStr, cons
   publishMqtt(batteryVoltage, batteryPercent, wifiRSSI, 0, sensorReadings);
 #endif
 
+  forgetWiFiAccessPoint();
   killWiFi();
   showErrorScreen(icon, statusStr, tmpStr);
   beginDeepSleep(startTime, timeInfo);

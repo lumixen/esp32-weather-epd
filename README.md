@@ -402,8 +402,9 @@ The firmware keeps each wake short:
 - The CPU runs at 160 MHz only while the HTTPS requests run, and at 80 MHz
   otherwise.
 - The WiFi access point and channel are remembered across deep sleep, so the
-  next join skips the channel scan (not when `wifi` sets `scan: true`). NTP
-  skips its random start-up delay.
+  next join skips the channel scan (not when `wifi` sets `scan: true`). A
+  wake that fails after joining, such as a failed time sync or request,
+  forgets the access point. NTP skips its random start-up delay.
 - DHCP skips the client's address-conflict probe, which takes 1–2 s. Many
   DHCP servers, such as the dnsmasq in many home routers, check an address
   before offering it. If yours does not and another device has a static
