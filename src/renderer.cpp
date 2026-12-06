@@ -841,16 +841,25 @@ void drawCurrentVisibility(const current_t &current) {
   // end drawCurrentInPressure
 
 #if defined(POS_INTEMPERATURE) || defined(POS_INHUMIDITY)
-  /* Draw a left-panel tile label, switching to the smaller font when the label
-   * would run into the neighbouring tile (some translations are long).
+  /* Draw a left-panel tile label that stays clear of the neighbouring tile and,
+   * in the right column, of the outlook graph's temperature labels (some
+   * translations are long). Labels that do not fit use the smaller font. There
+   * is no room for a second line above the value, so a label that still does
+   * not fit drops trailing words; the tile's icon still identifies it.
    */
   static void drawLeftPanelLabel(int PosX, int PosY, const char *label) {
-    const int maxWidth = 162 - 48;  // from the text start to the next tile's icon
+    const int maxWidth = 162 - 8 - 48;  // same text width as drawCurrentMoonphase
+    String text = label;
     display.setFont(&FONT_7pt8b);
-    if (getStringWidth(label) > maxWidth) {
+    if (getStringWidth(text) > maxWidth) {
       display.setFont(&FONT_5pt8b);
+      int lastSpace = text.lastIndexOf(' ');
+      while (getStringWidth(text) > maxWidth && lastSpace > 0) {
+        text.remove(lastSpace);
+        lastSpace = text.lastIndexOf(' ');
+      }
     }
-    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, label, LEFT);
+    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, text, LEFT);
   }
 #endif
 
