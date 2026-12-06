@@ -17,6 +17,7 @@
  */
 
 // built-in C++ libraries
+#include <algorithm>
 #include <cstring>
 
 // arduino/esp32 libraries
@@ -33,6 +34,34 @@
 #include "display_utils.h"
 #include "logger.h"
 
+#if !WIFI_SCAN
+// Access point and channel of the last successful join, kept across deep sleep
+// so that the next join can skip scanning every channel. RTC memory is cleared
+// on power-on and reset, so a cold boot always joins with a normal scan.
+struct wifi_join_cache_t {
+  uint32_t magic;
+  uint8_t bssid[6];
+  int32_t channel;
+};
+static constexpr uint32_t WIFI_JOIN_CACHE_MAGIC = 0x57494649;  // "WIFI"
+// A join with a known channel normally completes well within this time; after
+// it, the cached access point is dropped and a scanning join takes over.
+static constexpr unsigned long WIFI_CACHED_CONNECT_TIMEOUT_MS = 3000;
+RTC_DATA_ATTR static wifi_join_cache_t wifiJoinCache = {};
+#endif
+
+/* Wait up to timeoutMs for the station to connect. Returns the WiFi status.
+ */
+static wl_status_t waitForWiFi(unsigned long timeoutMs) {
+  unsigned long start = millis();
+  wl_status_t connection_status = WiFi.status();
+  while ((connection_status != WL_CONNECTED) && (millis() - start < timeoutMs)) {
+    delay(50);
+    connection_status = WiFi.status();
+  }
+  return connection_status;
+}
+
 /* Power-on and connect WiFi.
  * Takes int parameter to store WiFi RSSI, or “Received Signal Strength
  * Indicator"
@@ -40,6 +69,10 @@
  * Returns WiFi status.
  */
 wl_status_t startWiFi(int8_t &wifiRSSI) {
+  // Keep the station configuration in RAM: it is set on every boot, and storing
+  // it would write NVS flash whenever the cached join parameters change.
+  WiFi.persistent(false);
+
   // Set hostname with MAC address suffix
   String macAddress = WiFi.macAddress();
   macAddress.replace(":", "");
@@ -106,28 +139,53 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
   } else {
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
-#else
-#ifdef WIFI_HAS_BSSID
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD, 0, WIFI_BSSID);
-#else
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-#endif
-#endif
-
-  // timeout if WiFi does not connect in WIFI_TIMEOUT ms from now
-  unsigned long timeout = millis() + WIFI_TIMEOUT;
-  wl_status_t connection_status = WiFi.status();
 
   LOG_DEBUG("Waiting for WiFi connection (timeout %d ms)", WIFI_TIMEOUT);
-  while ((connection_status != WL_CONNECTED) && (millis() < timeout)) {
-    delay(50);
-    connection_status = WiFi.status();
+  wl_status_t connection_status = waitForWiFi(WIFI_TIMEOUT);
+#else
+#ifdef WIFI_HAS_BSSID
+  const uint8_t *configuredBssid = WIFI_BSSID;
+#else
+  const uint8_t *configuredBssid = nullptr;
+#endif
+
+  // WIFI_TIMEOUT covers both the cached and the scanning join attempt.
+  unsigned long joinStartTime = millis();
+  wl_status_t connection_status = WL_DISCONNECTED;
+  if (wifiJoinCache.magic == WIFI_JOIN_CACHE_MAGIC) {
+    // A configured BSSID takes precedence; the cache then supplies its channel.
+    const uint8_t *bssid = (configuredBssid != nullptr) ? configuredBssid : wifiJoinCache.bssid;
+    LOG_DEBUG("Joining the last access point on channel %d", static_cast<int>(wifiJoinCache.channel));
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD, wifiJoinCache.channel, bssid);
+    connection_status = waitForWiFi(std::min(WIFI_CACHED_CONNECT_TIMEOUT_MS, WIFI_TIMEOUT / 2));
+    if (connection_status != WL_CONNECTED) {
+      LOG_INFO("Last access point not reachable, scanning");
+      wifiJoinCache.magic = 0;
+      WiFi.disconnect();  // stop the pending attempt before reconfiguring
+    }
   }
+
+  if (connection_status != WL_CONNECTED) {
+    unsigned long elapsed = millis() - joinStartTime;
+    unsigned long remaining = (elapsed < WIFI_TIMEOUT) ? WIFI_TIMEOUT - elapsed : 0;
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD, 0, configuredBssid);
+    LOG_DEBUG("Waiting for WiFi connection (timeout %lu ms)", remaining);
+    connection_status = waitForWiFi(remaining);
+  }
+#endif
 
   if (connection_status == WL_CONNECTED) {
     wifiRSSI = WiFi.RSSI();  // get WiFi signal strength now, because the WiFi
                              // will be turned off to save power!
     LOG_INFO("IP: %s", WiFi.localIP().toString().c_str());
+#if !WIFI_SCAN
+    const uint8_t *connectedBssid = WiFi.BSSID();
+    if (connectedBssid != nullptr) {
+      memcpy(wifiJoinCache.bssid, connectedBssid, sizeof(wifiJoinCache.bssid));
+      wifiJoinCache.channel = WiFi.channel();
+      wifiJoinCache.magic = WIFI_JOIN_CACHE_MAGIC;
+    }
+#endif
   } else {
     LOG_WARNING("%s '%s'", TXT_COULD_NOT_CONNECT_TO, WIFI_SSID);
   }

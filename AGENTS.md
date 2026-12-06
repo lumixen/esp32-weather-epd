@@ -16,7 +16,9 @@ PlatformIO is NOT on `PATH`; use the project virtualenv binary:
   `dfrobot_firebeetle2_esp32e` (board `dfrobot_firebeetle2_esp32e`), and
   `dfrobot_firebeetle2_esp32c6` (board `dfrobot_firebeetle2_esp32c6`, a
   single-core RISC-V ESP32-C6); all use the `arduino, espidf` framework and run
-  the CPU at 80 MHz.
+  the CPU at 80 MHz. `main.cpp` raises it to 160 MHz (same PLL as 80 MHz on
+  every target, so WiFi is not disturbed) only while the CPU-bound HTTPS
+  fetches run.
 - `lolin_d32` remains the default environment. FireBeetle 2 ESP32-E uses the
   original project's pinout through `devices/firebeetle2.example.yml`;
   FireBeetle 2 ESP32-C6 uses its own pinout through
@@ -40,6 +42,7 @@ PlatformIO is NOT on `PATH`; use the project virtualenv binary:
 - `sdkconfig.defaults` is the source of truth for the ESP-IDF side (CPU frequency, flash size, partition table, mbedTLS options, Arduino autostart/variant); the full expanded config lands in the generated `sdkconfig.<env>` (build artifact).
 - Change options in `sdkconfig.defaults`, or interactively with `~/.platformio/penv/bin/pio run -e lolin_d32 -t menuconfig`.
 - Gotchas: `CONFIG_MBEDTLS_PSK_MODES=y` + `CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y` are required by Arduino 3.x `NetworkClientSecure` (its `ssl_client.cpp` compiles out otherwise → undefined references at link). `CONFIG_ARDUINO_VARIANT` is selected per environment (`"d32"` for Lolin, `"dfrobot_firebeetle2_esp32e"` for FireBeetle 2 ESP32-E, and `"dfrobot_firebeetle2_esp32c6"` for FireBeetle 2 ESP32-C6) to supply board-specific defines such as `LED_BUILTIN`. `sdkconfig.defaults` is shared by all targets; options a target lacks are ignored for that target.
+- Power settings in `sdkconfig.defaults`: wake time is dominated by CPU-bound TLS handshakes, so the build uses `-O2` (`CONFIG_COMPILER_OPTIMIZATION_PERF`) and precomputed EC tables (`CONFIG_MBEDTLS_ECP_FIXED_POINT_OPTIM`). X25519 is disabled on purpose (`CONFIG_MBEDTLS_ECP_DP_CURVE25519_ENABLED=n`) so TLS negotiates P-256, which the ESP32-C6 computes in its ECC hardware (X25519 and P-384 are software there). DHCP skips the ARP conflict check and SNTP skips its random startup delay. `platformio.ini` removes the unused `espressif/esp-modbus` component (`custom_component_remove` in `[env]`): its CMakeLists forces `-Werror`, and at `-O2` GCC raises `stringop-truncation` in it.
 
 ## Testing
 

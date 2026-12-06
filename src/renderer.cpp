@@ -89,11 +89,20 @@ static void disableEpdBusyWakeup() {
 #endif
 }
 
+// Longest light sleep per BUSY wait. The panel's BUSY wakeup normally ends the
+// sleep much earlier; this timer only lets GxEPD2's busy timeout (which cannot
+// run while the CPU sleeps) end a wait on a stuck BUSY line.
+static constexpr uint64_t EPD_BUSY_SLEEP_MAX_US = 10ULL * 1000000ULL;
+
 // Callback function for light sleep while epaper driver is busy.
 void beginLightSleep(const void *) {
   LOG_DEBUG("Entering light sleep at %ss", String(millis() / 1000.0, 1).c_str());
   Serial.flush();  // Ensure all serial output is sent before sleeping
+  esp_sleep_enable_timer_wakeup(EPD_BUSY_SLEEP_MAX_US);
   esp_light_sleep_start();
+  // Disarm at once so the timer cannot leak into a later deep sleep (the
+  // critically-low-battery deep sleep has no wakeup source on purpose).
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
 }
 
