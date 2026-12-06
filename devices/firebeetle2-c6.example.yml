@@ -39,7 +39,7 @@ providers:
   - provider: open_meteo_air_quality
     transport: HTTPS_VERIFY
   - provider: meteoalarm_alert
-    country: netherlands
+    country: united-kingdom
   # FireBeetle 2 ESP32-C6 BME280 wiring on the board's SDA/SCL pins.
   - provider: bme280
     pins:

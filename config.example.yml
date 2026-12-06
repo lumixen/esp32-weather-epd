@@ -39,7 +39,7 @@ providers:
   - provider: open_meteo_air_quality
     transport: HTTPS_VERIFY
   - provider: meteoalarm_alert
-    country: netherlands
+    country: united-kingdom
   # Add this entry to enable a local BME280 sensor; omit it to disable it.
   # - provider: bme280
   #   pins:

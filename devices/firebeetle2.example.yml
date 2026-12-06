@@ -35,7 +35,7 @@ providers:
   - provider: open_meteo_air_quality
     transport: HTTPS_VERIFY
   - provider: meteoalarm_alert
-    country: netherlands
+    country: united-kingdom
   # Original FireBeetle 2 ESP32-E BME280 wiring.
   - provider: bme280
     pins:
