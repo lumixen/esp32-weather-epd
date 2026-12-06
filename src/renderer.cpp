@@ -848,7 +848,25 @@ void drawCurrentVisibility(const current_t &current) {
    * not fit drops trailing words; the tile's icon still identifies it.
    */
   static void drawLeftPanelLabel(int PosX, int PosY, const char *label) {
-    const int maxWidth = 162 - 8 - 48;  // same text width as drawCurrentMoonphase
+    const int x = 48 + (162 * PosX);
+    int maxWidth = 162 - 8 - 48;  // same text width as drawCurrentMoonphase
+    if (PosX == 1) {
+      // drawOutlookGraph() right-aligns its temperature axis labels in
+      // FONT_8pt8b at xPos0 - 8 (xPos0 = 350). End 3 px before the widest
+      // likely one: 100 degrees in Fahrenheit or -20 degrees in a cold winter.
+      display.setFont(&FONT_8pt8b);
+      int tickWidth = 0;
+      for (const char *tick : {"100\260", "-20\260"}) {
+        const int w = getStringWidth(tick);
+        if (w > tickWidth) {
+          tickWidth = w;
+        }
+      }
+      const int graphRoom = (350 - 8 - tickWidth) - 3 - x;
+      if (graphRoom < maxWidth) {
+        maxWidth = graphRoom;
+      }
+    }
     String text = label;
     display.setFont(&FONT_7pt8b);
     if (getStringWidth(text) > maxWidth) {
@@ -859,7 +877,7 @@ void drawCurrentVisibility(const current_t &current) {
         lastSpace = text.lastIndexOf(' ');
       }
     }
-    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, text, LEFT);
+    drawString(x, 204 + 10 + (48 + 8) * PosY, text, LEFT);
   }
 #endif
 
