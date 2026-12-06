@@ -913,8 +913,10 @@ void drawCurrentVisibility(const current_t &current) {
     display.setFont(&FONT_12pt8b);
     dataStr = inHumidity.has_value() ? String(static_cast<int>(std::round(inHumidity.value()))) : "--";
     drawString(48 + (162 * PosX), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, dataStr, LEFT);
-    display.setFont(&FONT_8pt8b);
-    drawString(display.getCursorX(), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, "%", LEFT);
+    if (inHumidity.has_value()) {
+      display.setFont(&FONT_8pt8b);
+      drawString(display.getCursorX(), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, "%", LEFT);
+    }
   }
 #endif
   // end drawCurrentInHumidity
