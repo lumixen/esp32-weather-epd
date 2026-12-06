@@ -102,8 +102,15 @@ static constexpr uint64_t EPD_BUSY_SLEEP_MAX_US = 60ULL * 1000000ULL;
 // fired, light sleep failed, or something else woke the CPU early.
 static bool epdBusyWaitFailed = false;
 
+// Set once GxEPD2 calls this callback since the last initDisplay(), which it
+// does only while BUSY is asserted. A refresh holds BUSY for at least about a
+// second, so a render that never saw BUSY asserted (e.g. a disconnected panel
+// whose BUSY line rests at its ready level) did not refresh the panel.
+static bool epdBusyObserved = false;
+
 // Callback function for light sleep while epaper driver is busy.
 void beginLightSleep(const void *) {
+  epdBusyObserved = true;
   LOG_DEBUG("Entering light sleep at %ss", String(millis() / 1000.0, 1).c_str());
   Serial.flush();  // Ensure all serial output is sent before sleeping
   esp_sleep_enable_timer_wakeup(EPD_BUSY_SLEEP_MAX_US);
@@ -121,10 +128,11 @@ void beginLightSleep(const void *) {
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
 }
 
-/* Returns true if every BUSY wait since the last initDisplay() ended with the
- * panel ready (no GxEPD2 busy timeout), i.e. the last refresh completed.
+/* Returns true if the panel asserted BUSY since the last initDisplay() and
+ * every BUSY wait ended with the panel ready (no GxEPD2 busy timeout), i.e.
+ * the last refresh ran and completed.
  */
-bool epdRefreshCompleted() { return !epdBusyWaitFailed && digitalRead(PIN_EPD_BUSY) != BUSY_LEVEL; }
+bool epdRefreshCompleted() { return epdBusyObserved && !epdBusyWaitFailed && digitalRead(PIN_EPD_BUSY) != BUSY_LEVEL; }
 
 /* Keep the e-paper output pins driven during light sleep. Targets with the
  * ESP-IDF light-sleep GPIO reset workaround (e.g. ESP32-C6) otherwise isolate
@@ -266,6 +274,7 @@ void drawMultiLnString(int16_t x, int16_t y, const String &text, alignment_t ali
  */
 void initDisplay() {
   epdBusyWaitFailed = false;
+  epdBusyObserved = false;
   pinMode(PIN_EPD_PWR, OUTPUT);
   digitalWrite(PIN_EPD_PWR, HIGH);
   // GxEPD2's init() presets the RST/DC/CS pins with digitalWrite before its
