@@ -506,8 +506,8 @@ pass it explicitly:
 
 ```sh
 ~/.platformio/penv/bin/pio run -e lolin_d32 -t upload --upload-port /dev/ttyUSB0
-~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32e -t upload --upload-port /dev/ttyUSB0
-~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32c6 -t upload --upload-port /dev/ttyACM0
+ESP32_EPD_CONFIG=firebeetle2 ~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32e -t upload --upload-port /dev/ttyUSB0
+ESP32_EPD_CONFIG=firebeetle2-c6 ~/.platformio/penv/bin/pio run -e dfrobot_firebeetle2_esp32c6 -t upload --upload-port /dev/ttyACM0
 ./scripts/devices.sh flash kitchen /dev/ttyUSB0
 ```
 
