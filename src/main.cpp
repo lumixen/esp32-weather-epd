@@ -300,12 +300,13 @@ void setup() {
   }
 
   unsigned long apiRequestsStartTime = millis();
-  // The requests below are dominated by CPU-bound TLS handshakes; error paths
-  // inside the loop enter deep sleep, which resets the clock anyway.
+  // The requests below are dominated by CPU-bound TLS handshakes. Drop back
+  // as soon as they finish, before any error handling (MQTT, error screen).
   setCpuFrequencyMhz(CPU_FREQ_FETCH_MHZ);
   // MAKE API REQUESTS — parallel with bounded pool (max 2 concurrent)
   auto fetchBundle = createFetchBundle(environment_data);
   auto results = executeParallel(fetchBundle.ops);
+  setCpuFrequencyMhz(CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ);
   for (size_t i = 0; i < fetchBundle.ops.size(); ++i) {
     if (!results[i].isOk() && fetchBundle.ops[i]->shouldAbortOnFailure()) {
       statusStr = fetchBundle.ops[i]->name();
@@ -319,7 +320,6 @@ void setup() {
       LOG_WARNING("Optional provider operation %s failed: %s", fetchBundle.ops[i]->name(), results[i].detail().c_str());
     }
   }
-  setCpuFrequencyMhz(CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ);
   // Synchronize and release the local producer once, immediately before
   // consumers use the report. The report owns the copied readings after this.
   sensorExecution.close();

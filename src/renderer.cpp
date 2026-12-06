@@ -96,9 +96,10 @@ static void disableEpdBusyWakeup() {
 // GxEPD2 busy timeout used here (10-60 s), so it only fires on a stuck line.
 static constexpr uint64_t EPD_BUSY_SLEEP_MAX_US = 60ULL * 1000000ULL;
 
-// Set when a BUSY wait failed since the last initDisplay(). GxEPD2 checks its
-// busy timeout only after this callback returns, so a wait can time out only
-// after a light sleep that ended with BUSY still asserted (the timer above).
+// Set when a BUSY wait may have failed since the last initDisplay(). GxEPD2
+// checks its busy timeout only after this callback returns, so a wait can time
+// out only when the callback returns with BUSY still asserted: the timer above
+// fired, light sleep failed, or something else woke the CPU early.
 static bool epdBusyWaitFailed = false;
 
 // Callback function for light sleep while epaper driver is busy.
@@ -106,13 +107,16 @@ void beginLightSleep(const void *) {
   LOG_DEBUG("Entering light sleep at %ss", String(millis() / 1000.0, 1).c_str());
   Serial.flush();  // Ensure all serial output is sent before sleeping
   esp_sleep_enable_timer_wakeup(EPD_BUSY_SLEEP_MAX_US);
-  const bool slept = esp_light_sleep_start() == ESP_OK;
+  const esp_err_t sleepResult = esp_light_sleep_start();
   // Disarm at once so the timer cannot leak into a later deep sleep (the
   // critically-low-battery deep sleep has no wakeup source on purpose).
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
-  if (slept && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER && digitalRead(PIN_EPD_BUSY) == BUSY_LEVEL) {
+  if (digitalRead(PIN_EPD_BUSY) == BUSY_LEVEL) {
+    if (!epdBusyWaitFailed) {  // log once per render; a failing sleep repeats
+      LOG_WARNING("E-paper BUSY still active after light sleep (%s, wakeup cause %d)", esp_err_to_name(sleepResult),
+                  static_cast<int>(esp_sleep_get_wakeup_cause()));
+    }
     epdBusyWaitFailed = true;
-    LOG_WARNING("E-paper BUSY still active after %llus of light sleep", EPD_BUSY_SLEEP_MAX_US / 1000000ULL);
   }
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
 }
