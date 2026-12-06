@@ -840,6 +840,20 @@ void drawCurrentVisibility(const current_t &current) {
 #endif
   // end drawCurrentInPressure
 
+#if defined(POS_INTEMPERATURE) || defined(POS_INHUMIDITY)
+  /* Draw a left-panel tile label, switching to the smaller font when the label
+   * would run into the neighbouring tile (some translations are long).
+   */
+  static void drawLeftPanelLabel(int PosX, int PosY, const char *label) {
+    const int maxWidth = 162 - 48;  // from the text start to the next tile's icon
+    display.setFont(&FONT_7pt8b);
+    if (getStringWidth(label) > maxWidth) {
+      display.setFont(&FONT_5pt8b);
+    }
+    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, label, LEFT);
+  }
+#endif
+
 // drawCurrentInTemperature
 #ifdef POS_INTEMPERATURE
   void drawCurrentInTemperature(std::optional<float> inTemperature) {
@@ -851,8 +865,7 @@ void drawCurrentVisibility(const current_t &current) {
     display.drawInvertedBitmap(162 * PosX, 204 + (48 + 8) * PosY, house_thermometer_48x48, 48, 48, GxEPD_BLACK);
 
     // labels
-    display.setFont(&FONT_7pt8b);
-    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, TXT_INDOOR_TEMPERATURE, LEFT);
+    drawLeftPanelLabel(PosX, PosY, TXT_INDOOR_TEMPERATURE);
 
     // indoor temperature
     display.setFont(&FONT_12pt8b);
@@ -885,8 +898,7 @@ void drawCurrentVisibility(const current_t &current) {
     display.drawInvertedBitmap(162 * PosX, 204 + (48 + 8) * PosY, house_humidity_48x48, 48, 48, GxEPD_BLACK);
 
     // labels
-    display.setFont(&FONT_7pt8b);
-    drawString(48 + (162 * PosX), 204 + 10 + (48 + 8) * PosY, TXT_INDOOR_HUMIDITY, LEFT);
+    drawLeftPanelLabel(PosX, PosY, TXT_INDOOR_HUMIDITY);
 
     // indoor humidity
     display.setFont(&FONT_12pt8b);
