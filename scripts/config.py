@@ -326,6 +326,7 @@ def generate(config_path, header_path, write_header=True):
     header_lines.append("// Configuration")
     emit_define(header_lines, f"EPD_PANEL_{config.display.panel.name}")
     emit_define(header_lines, f"EPD_DRIVER_{config.display.driverBoard.name}")
+    emit_define(header_lines, "EPD_FAST_REFRESH", 1 if config.display.fastRefresh else 0)
     # LOCALE is a token-pasting target in locale.cpp (no quotes)
     emit_define(header_lines, "LOCALE", config.rendering.locale.value)
 
