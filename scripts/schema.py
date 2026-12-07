@@ -458,6 +458,20 @@ class DisplayHardwareConfig(BaseModel):
     panel: Annotated[EpdPanel, enum_schema(EpdPanel)] = EpdPanel.GENERIC_BW_V2
     driverBoard: EpdDriver = EpdDriver.DESPI_C02
     pins: DisplayPinsConfig = Field(default_factory=DisplayPinsConfig)
+    # Fast full refresh (~1.2 s, one short flash) using the panel's fast OTP
+    # waveform. Only the 800x480 black/white panel (Good Display GDEY075T7 and
+    # newer Waveshare v2 batches) provides it; it bypasses temperature
+    # compensation, so keep it off for displays in cold locations.
+    fastRefresh: bool = False
+
+    @model_validator(mode="after")
+    def validate_fast_refresh_panel(self):
+        if self.fastRefresh and self.panel != EpdPanel.GENERIC_BW_V2:
+            raise ValueError(
+                "display.fastRefresh is only supported by the GENERIC_BW_V2 "
+                f"panel, not {self.panel.name}."
+            )
+        return self
 
 
 class HomeAssistantMqttConfig(BaseModel):

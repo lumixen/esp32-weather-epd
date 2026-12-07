@@ -45,7 +45,7 @@
 #include "icons/icons_196x196.h"
 
 #ifdef EPD_PANEL_GENERIC_BW_V2
-GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT> display(GxEPD2_750_T7(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
+GxEPD2_BW<EpdBwV2Driver, EpdBwV2Driver::HEIGHT> display(EpdBwV2Driver(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
                                                                       PIN_EPD_BUSY));
 #endif
 #ifdef EPD_PANEL_GENERIC_3C_B
@@ -95,6 +95,18 @@ void beginLightSleep(const void *) {
   Serial.flush();  // Ensure all serial output is sent before sleeping
   esp_light_sleep_start();
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
+}
+
+/* Keep the e-paper output pins driven during light sleep. Targets with the
+ * ESP-IDF light-sleep GPIO reset workaround (e.g. ESP32-C6) otherwise isolate
+ * every pin except the BUSY wakeup pin while the panel refreshes, so the power,
+ * chip-select and reset lines would float. On targets without it this is a
+ * no-op.
+ */
+static void keepEpdPinsDrivenInLightSleep() {
+  for (int pin : {PIN_EPD_PWR, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_SCK, PIN_EPD_MOSI}) {
+    gpio_sleep_sel_dis(static_cast<gpio_num_t>(pin));
+  }
 }
 
 /* Returns the string width in pixels
@@ -244,6 +256,7 @@ void initDisplay() {
   // remap spi
   SPI.end();
   SPI.begin(PIN_EPD_SCK, PIN_EPD_MISO, PIN_EPD_MOSI, PIN_EPD_CS);
+  keepEpdPinsDrivenInLightSleep();
 
   display.setRotation(0);
   display.setTextSize(1);

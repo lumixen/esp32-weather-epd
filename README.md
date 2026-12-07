@@ -59,6 +59,21 @@ configuration.
 | Good Display GDEW075T8, 7.5-inch | 640x384 | Black/White | Limited support; some information is not displayed |
 | DKE DEPG0750RWF86BF (86BF), 7.5-inch | 800x480 | Red/Black/White | Supported |
 
+The 800x480 black/white panels (`GENERIC_BW_V2`) can use a fast full refresh:
+add `fastRefresh: true` to the `display` section of the configuration to
+refresh in about 1.2 s with one short flash instead of about 4.2 s with
+several:
+
+```yaml
+display:
+  panel: GENERIC_BW_V2
+  fastRefresh: true
+```
+
+Fast refresh works on the Good Display GDEY075T7 and newer Waveshare v2
+panels. It bypasses the panel's temperature compensation, so leave it off for
+displays in cold locations. The color and 640x384 panels do not support it.
+
 ## Quick start
 
 ### Prerequisites
@@ -343,7 +358,7 @@ The main configuration groups are:
 
 | Group | Purpose |
 |---|---|
-| `display` | E-paper panel, driver board, and display pins |
+| `display` | E-paper panel, driver board, display pins, and fast refresh |
 | `providers` | Select forecast, air-quality, alert, and local sensor sources |
 | `wifi` | WiFi credentials and optional network settings |
 | `location` | Coordinates, city, and timezone |
