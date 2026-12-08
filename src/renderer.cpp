@@ -89,12 +89,61 @@ static void disableEpdBusyWakeup() {
 #endif
 }
 
+// Longest light sleep per BUSY wait. The panel's BUSY wakeup normally ends the
+// sleep; this timer only lets GxEPD2's busy timeout (which cannot run while the
+// CPU sleeps) end a wait on a stuck BUSY line. It is longer than every
+// supported panel's normal refresh (up to 40 s) and at least as long as every
+// GxEPD2 busy timeout used here (10-60 s), so it only fires on a stuck line.
+static constexpr uint64_t EPD_BUSY_SLEEP_MAX_US = 60ULL * 1000000ULL;
+
+// Set when a BUSY wait may have failed since the last initDisplay(). GxEPD2
+// checks its busy timeout only after this callback returns, so a wait can time
+// out only when the callback returns with BUSY still asserted: the timer above
+// fired, light sleep failed, or something else woke the CPU early.
+static bool epdBusyWaitFailed = false;
+
+// Shortest BUSY wait that counts as a panel refresh. GxEPD2's measured
+// power-on waits for the supported panels take 70-172 ms; the shortest full
+// refresh (the GDEY075T7's fast waveform) takes about 1.17 s.
+static constexpr unsigned long EPD_REFRESH_MIN_BUSY_MS = 500;
+
+// Set once a BUSY wait since the last initDisplay() lasted at least
+// EPD_REFRESH_MIN_BUSY_MS and ended with the panel ready. A render without one
+// did not refresh the panel: e.g. a disconnected panel whose BUSY line rests
+// at its ready level, or a refresh command lost after a successful power-on.
+static bool epdRefreshObserved = false;
+
 // Callback function for light sleep while epaper driver is busy.
 void beginLightSleep(const void *) {
   LOG_DEBUG("Entering light sleep at %ss", String(millis() / 1000.0, 1).c_str());
   Serial.flush();  // Ensure all serial output is sent before sleeping
-  esp_light_sleep_start();
+  esp_sleep_enable_timer_wakeup(EPD_BUSY_SLEEP_MAX_US);
+  // GxEPD2 calls this only while BUSY is asserted, and a successful wait ends
+  // with a single call because the BUSY wakeup fires when the panel is ready,
+  // so the sleep time is how long the panel stayed busy.
+  const unsigned long sleepStart = millis();
+  const esp_err_t sleepResult = esp_light_sleep_start();
+  // Disarm at once so the timer cannot leak into a later deep sleep (the
+  // critically-low-battery deep sleep has no wakeup source on purpose).
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  if (digitalRead(PIN_EPD_BUSY) == BUSY_LEVEL) {
+    if (!epdBusyWaitFailed) {  // log once per render; a failing sleep repeats
+      LOG_WARNING("E-paper BUSY still active after light sleep (%s, wakeup cause %d)", esp_err_to_name(sleepResult),
+                  static_cast<int>(esp_sleep_get_wakeup_cause()));
+    }
+    epdBusyWaitFailed = true;
+  } else if (millis() - sleepStart >= EPD_REFRESH_MIN_BUSY_MS) {
+    epdRefreshObserved = true;
+  }
   LOG_DEBUG("Woke up from light sleep at %ss", String(millis() / 1000.0, 1).c_str());
+}
+
+/* Returns true if the panel ran a refresh since the last initDisplay() and
+ * every BUSY wait ended with the panel ready (no GxEPD2 busy timeout), i.e.
+ * the last refresh ran and completed.
+ */
+bool epdRefreshCompleted() {
+  return epdRefreshObserved && !epdBusyWaitFailed && digitalRead(PIN_EPD_BUSY) != BUSY_LEVEL;
 }
 
 /* Keep the e-paper output pins driven during light sleep. Targets with the
@@ -236,6 +285,8 @@ void drawMultiLnString(int16_t x, int16_t y, const String &text, alignment_t ali
 /* Initialize e-paper display
  */
 void initDisplay() {
+  epdBusyWaitFailed = false;
+  epdRefreshObserved = false;
   pinMode(PIN_EPD_PWR, OUTPUT);
   digitalWrite(PIN_EPD_PWR, HIGH);
   // GxEPD2's init() presets the RST/DC/CS pins with digitalWrite before its
@@ -270,6 +321,9 @@ void initDisplay() {
     display.epd2.setBusyCallback(beginLightSleep);  // Set busy callback for light sleep during rendering
   } else {
     LOG_CRITICAL("Failed to configure wakeup source for light sleep");
+    // Without the callback, GxEPD2's polling busy timeouts cannot be observed,
+    // so do not report this render as complete.
+    epdBusyWaitFailed = true;
   }
   return;
 }  // end initDisplay

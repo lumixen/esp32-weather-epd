@@ -17,6 +17,7 @@ sleeps.
 - [Hardware and wiring](#hardware-and-wiring)
 - [Everything is a provider](#everything-is-a-provider)
 - [Configuration](#configuration)
+- [Power consumption](#power-consumption)
 - [Multiple devices](#multiple-devices)
 - [Home Assistant integration](#home-assistant-integration)
 - [QEMU unit tests](#qemu-unit-tests)
@@ -385,6 +386,53 @@ rendering:
 
 The complete list of valid values and validation rules is defined in
 [`scripts/schema.py`](scripts/schema.py).
+
+## Power consumption
+
+A battery-powered display spends almost all of its energy while it is awake
+with WiFi on. Deep sleep between updates costs tens of microamps, mostly in
+the board's voltage regulator, battery divider, and LEDs. Most of the awake
+time goes to TLS handshakes, which are CPU-bound on these chips.
+
+The firmware keeps each wake short:
+
+- It is built with optimization (`-O2`) and precomputed elliptic-curve tables.
+- TLS prefers the P-256 key exchange, which the ESP32-C6 computes in hardware;
+  X25519 is disabled.
+- The CPU runs at 160 MHz only while the HTTPS requests run, and at 80 MHz
+  otherwise.
+- The WiFi access point and channel are remembered across deep sleep, so the
+  next join skips the channel scan (not when `wifi` sets `scan: true`). A
+  wake that fails after joining, such as a failed time sync or request,
+  forgets the access point. NTP skips its random start-up delay.
+- DHCP skips the client's address-conflict probe, which takes 1–2 s. Many
+  DHCP servers, such as the dnsmasq in many home routers, check an address
+  before offering it. If yours does not and another device has a static
+  address inside the DHCP range, the two devices can end up with the same
+  address. Keep static addresses outside the DHCP range, set `wifi.staticIp`,
+  or delete `CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y` from
+  `sdkconfig.defaults` to restore the probe.
+- The board light-sleeps while the panel refreshes, and an error screen that
+  is already displayed is not drawn again.
+
+These settings have the largest effect:
+
+| Setting | Effect |
+|---|---|
+| `schedule.refreshMinutes`, `bedTime`, `wakeTime` | Fewer wakes per day. One wake costs far more energy than an hour of deep sleep. |
+| Provider `transport` | `HTTPS_VERIFY` checks the server's certificate chain. `HTTPS_NO_VERIFY` skips those checks but accepts any server. `HTTP` avoids TLS entirely but sends your coordinates and data unencrypted. MeteoAlarm always uses HTTPS. |
+| `wifi.staticIp` | Skips DHCP. |
+| `display.fastRefresh` | Shorter panel refresh on supported panels. |
+| `logLevel: info` or higher | Less serial output; on the ESP32 boards, serial logging blocks while it transmits. |
+
+Hardware also matters:
+
+- A battery voltage divider draws current all the time: about 21 µA for
+  100 kΩ + 100 kΩ and about 2 µA for 1 MΩ + 1 MΩ at 4.2 V.
+- Power LEDs and voltage regulators with a high quiescent current often
+  dominate deep-sleep current; check your board's schematic.
+- With e-paper VCC wired to 3V3, the panel stays powered (in its hibernate
+  mode) during deep sleep.
 
 ## Multiple devices
 

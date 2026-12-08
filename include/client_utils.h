@@ -21,4 +21,5 @@
 #include <WiFi.h>
 
 wl_status_t startWiFi(int8_t &wifiRSSI);
+void forgetWiFiAccessPoint();
 void killWiFi();
