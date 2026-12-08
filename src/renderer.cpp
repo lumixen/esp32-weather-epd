@@ -840,6 +840,105 @@ void drawCurrentVisibility(const current_t &current) {
 #endif
   // end drawCurrentInPressure
 
+#if defined(POS_INTEMPERATURE) || defined(POS_INHUMIDITY)
+  /* Draw a left-panel tile label that stays clear of the neighbouring tile and,
+   * in the right column, of the outlook graph's temperature labels (some
+   * translations are long). Labels that do not fit use the smaller font. There
+   * is no room for a second line above the value, so a label that still does
+   * not fit drops trailing words; the tile's icon still identifies it.
+   */
+  static void drawLeftPanelLabel(int PosX, int PosY, const char *label) {
+    const int x = 48 + (162 * PosX);
+    int maxWidth = 162 - 8 - 48;  // same text width as drawCurrentMoonphase
+    if (PosX == 1) {
+      // drawOutlookGraph() right-aligns its temperature axis labels in
+      // FONT_8pt8b at xPos0 - 8 (xPos0 = 350). End 3 px before the widest
+      // likely one: 100 degrees in Fahrenheit or -20 degrees in a cold winter.
+      display.setFont(&FONT_8pt8b);
+      int tickWidth = 0;
+      for (const char *tick : {"100\260", "-20\260"}) {
+        const int w = getStringWidth(tick);
+        if (w > tickWidth) {
+          tickWidth = w;
+        }
+      }
+      const int graphRoom = (350 - 8 - tickWidth) - 3 - x;
+      if (graphRoom < maxWidth) {
+        maxWidth = graphRoom;
+      }
+    }
+    String text = label;
+    display.setFont(&FONT_7pt8b);
+    if (getStringWidth(text) > maxWidth) {
+      display.setFont(&FONT_5pt8b);
+      int lastSpace = text.lastIndexOf(' ');
+      while (getStringWidth(text) > maxWidth && lastSpace > 0) {
+        text.remove(lastSpace);
+        lastSpace = text.lastIndexOf(' ');
+      }
+    }
+    drawString(x, 204 + 10 + (48 + 8) * PosY, text, LEFT);
+  }
+#endif
+
+// drawCurrentInTemperature
+#ifdef POS_INTEMPERATURE
+  void drawCurrentInTemperature(std::optional<float> inTemperature) {
+    String dataStr;
+    int PosX = (POS_INTEMPERATURE % 2);
+    int PosY = static_cast<int>(POS_INTEMPERATURE / 2);
+
+    // icons
+    display.drawInvertedBitmap(162 * PosX, 204 + (48 + 8) * PosY, house_thermometer_48x48, 48, 48, GxEPD_BLACK);
+
+    // labels
+    drawLeftPanelLabel(PosX, PosY, TXT_INDOOR_TEMPERATURE);
+
+    // indoor temperature
+    display.setFont(&FONT_12pt8b);
+    if (inTemperature.has_value()) {
+#ifdef UNITS_TEMP_KELVIN
+      dataStr = String(std::round(celsius_to_kelvin(inTemperature.value()) * 10) / 10.0f, 1) + "K";
+#endif
+#ifdef UNITS_TEMP_CELSIUS
+      dataStr = String(std::round(inTemperature.value() * 10) / 10.0f, 1) + "\260C";
+#endif
+#ifdef UNITS_TEMP_FAHRENHEIT
+      dataStr = String(static_cast<int>(std::round(celsius_to_fahrenheit(inTemperature.value())))) + "\260F";
+#endif
+    } else {
+      dataStr = "--";
+    }
+    drawString(48 + (162 * PosX), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, dataStr, LEFT);
+  }
+#endif
+  // end drawCurrentInTemperature
+
+// drawCurrentInHumidity
+#ifdef POS_INHUMIDITY
+  void drawCurrentInHumidity(std::optional<float> inHumidity) {
+    String dataStr;
+    int PosX = (POS_INHUMIDITY % 2);
+    int PosY = static_cast<int>(POS_INHUMIDITY / 2);
+
+    // icons
+    display.drawInvertedBitmap(162 * PosX, 204 + (48 + 8) * PosY, house_humidity_48x48, 48, 48, GxEPD_BLACK);
+
+    // labels
+    drawLeftPanelLabel(PosX, PosY, TXT_INDOOR_HUMIDITY);
+
+    // indoor humidity
+    display.setFont(&FONT_12pt8b);
+    dataStr = inHumidity.has_value() ? String(static_cast<int>(std::round(inHumidity.value()))) : "--";
+    drawString(48 + (162 * PosX), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, dataStr, LEFT);
+    if (inHumidity.has_value()) {
+      display.setFont(&FONT_8pt8b);
+      drawString(display.getCursorX(), 204 + 17 / 2 + (48 + 8) * PosY + 48 / 2, "%", LEFT);
+    }
+  }
+#endif
+  // end drawCurrentInHumidity
+
   // End defining functions for left panel.
 
   /* This function is responsible for drawing the current conditions and
@@ -952,6 +1051,14 @@ void drawCurrentVisibility(const current_t &current) {
 
 #ifdef POS_INPRESSURE
     drawCurrentInPressure(inPressure);
+#endif
+
+#ifdef POS_INTEMPERATURE
+    drawCurrentInTemperature(report.sensor.temperature);
+#endif
+
+#ifdef POS_INHUMIDITY
+    drawCurrentInHumidity(report.sensor.humidity);
 #endif
     // end drawing left panel
   }  // end drawCurrentConditions

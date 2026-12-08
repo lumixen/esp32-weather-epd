@@ -649,6 +649,8 @@ class ConfigSchema(BaseModel):
             "HUMIDITY",
             "UVI",
             "PRESSURE",
+            "INTEMPERATURE",
+            "INHUMIDITY",
             "INPRESSURE",
             "AIR_QUALITY",
             "VISIBILITY",
