@@ -8,6 +8,11 @@
 display:
   panel: GENERIC_BW_V2
   driverBoard: Good Display DESPI-C02
+  # Fast full refresh (~1.2 s with one short flash instead of ~4.2 s with
+  # several) for the GENERIC_BW_V2 panel. Set to true for a Good Display
+  # GDEY075T7 or a newer Waveshare v2 panel. It bypasses temperature
+  # compensation, so keep it false for displays in cold locations.
+  fastRefresh: false
   pins:
     busy: 14
     chipSelect: 13
