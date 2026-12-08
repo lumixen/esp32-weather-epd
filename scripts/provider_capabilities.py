@@ -64,6 +64,14 @@ CAPABILITIES: dict[str, CapabilitySpec] = {
 
 REQUIRED_FORECAST = {"current_forecast", "hourly_forecast", "daily_forecast"}
 
+# Left-panel items that can only show data owned by a configured provider.
+LEFT_PANEL_REQUIRED_CAPABILITIES = {
+    "AIR_QUALITY": "air_quality",
+    "INTEMPERATURE": "in_temperature",
+    "INHUMIDITY": "in_humidity",
+    "INPRESSURE": "in_pressure",
+}
+
 
 def effective_capabilities(provider: Any) -> set[str]:
     spec = CAPABILITIES.get(provider.provider)
@@ -147,11 +155,19 @@ def validate_capabilities(config):
                 owners[tag] = owner
 
     required = set(REQUIRED_FORECAST)
-    if "AIR_QUALITY" in config.rendering.leftPanelLayout.values():
-        required.add("air_quality")
+    needed_by = {}  # capability -> left-panel slots that need it
+    for slot, item in sorted(config.rendering.leftPanelLayout.items()):
+        tag = LEFT_PANEL_REQUIRED_CAPABILITIES.get(item)
+        if tag is not None:
+            required.add(tag)
+            needed_by.setdefault(tag, []).append(f"slot {slot}: {item}")
     missing = sorted(required - owners.keys())
     if missing:
-        errors.append("missing required provider data capability/capabilities: " + ", ".join(missing))
+        described = [
+            f"{tag} (needed by rendering.leftPanelLayout {', '.join(needed_by[tag])})" if tag in needed_by else tag
+            for tag in missing
+        ]
+        errors.append("missing required provider data capability/capabilities: " + ", ".join(described))
     validate_precipitation_support(config, errors)
     if errors:
         raise ValueError("; ".join(errors))
