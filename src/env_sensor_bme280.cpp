@@ -27,6 +27,10 @@ void BME280EnvSensor::shutdown() {
   initialized = false;
   if (wireStarted) {
     wire.end();
+    // The I2C driver leaves the internal pull-ups enabled; release the lines
+    // so they do not feed current into the unpowered sensor board.
+    pinMode(BME_PIN_SDA, INPUT);
+    pinMode(BME_PIN_SCL, INPUT);
     wireStarted = false;
   }
   if (powered) {

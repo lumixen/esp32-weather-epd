@@ -46,18 +46,61 @@ static weather_report_t environment_data;
 
 Preferences prefs;
 
-/* Toggle the built-in LED on or off. */
-void toggleBuiltinLED(bool state) {
-  pinMode(LED_BUILTIN, OUTPUT);
-  digitalWrite(LED_BUILTIN, state ? LOW : HIGH);  // Lolin D32 LED is active low
-  return;
+// The HTTPS requests are dominated by CPU-bound TLS handshakes, so they run at
+// a higher clock to shorten the time WiFi stays on. 160 MHz is derived from the
+// same PLL as the 80 MHz baseline on every supported target, so switching does
+// not disturb WiFi or peripheral clocks.
+static constexpr uint32_t CPU_FREQ_FETCH_MHZ = 160;
+
+// Hash of the error screen currently on the panel (0 = none), kept across deep
+// sleep so a repeated failure does not refresh the panel with the same screen.
+// RTC memory is re-initialized on reset, so a power cycle always redraws.
+RTC_DATA_ATTR static uint32_t shownErrorScreenHash = 0;
+
+static uint32_t fnv1aHash(uint32_t hash, const void *data, size_t length) {
+  const uint8_t *bytes = static_cast<const uint8_t *>(data);
+  for (size_t i = 0; i < length; ++i) {
+    hash ^= bytes[i];
+    hash *= 16777619u;
+  }
+  return hash;
+}
+
+/* Draw an error screen unless the same screen is already displayed.
+ */
+void showErrorScreen(const uint8_t *bitmap_196x196, const String &errMsgLn1, const String &errMsgLn2 = "") {
+  uint32_t hash = 2166136261u;
+  hash = fnv1aHash(hash, &bitmap_196x196, sizeof(bitmap_196x196));
+  hash = fnv1aHash(hash, errMsgLn1.c_str(), errMsgLn1.length() + 1);
+  hash = fnv1aHash(hash, errMsgLn2.c_str(), errMsgLn2.length() + 1);
+  if (hash == 0) {
+    hash = 1;  // 0 means that no error screen is displayed
+  }
+  if (hash == shownErrorScreenHash) {
+    LOG_INFO("Error screen already displayed, skipping refresh");
+    return;
+  }
+  initDisplay();
+  do {
+    drawError(bitmap_196x196, errMsgLn1, errMsgLn2);
+  } while (display.nextPage());
+  // GxEPD2 only logs a BUSY timeout. If any BUSY wait of this render failed,
+  // the screen may be incomplete, so do not remember it as displayed.
+  const bool refreshCompleted = epdRefreshCompleted();
+  powerOffDisplay();
+  shownErrorScreenHash = refreshCompleted ? hash : 0;
 }
 
 /* Put esp32 into ultra low-power deep sleep (<11μA).
  * Aligns wake time to the minute. Sleep times defined in config.
  */
 void beginDeepSleep(unsigned long startTime, tm *timeInfo) {
-  if (!getLocalTime(timeInfo)) {
+  // Snapshot the clock without waiting: WiFi is already off, so a clock that is
+  // not set now will not become set. getLocalTime() would wait 5 s, and with a
+  // 0 ms timeout it can return without reading the clock at all.
+  time_t now = time(nullptr);
+  localtime_r(&now, timeInfo);
+  if (timeInfo->tm_year <= (2016 - 1900)) {  // same validity check as getLocalTime()
     LOG_WARNING("%s", TXT_REFERENCING_OLDER_TIME_NOTICE);
   }
 
@@ -103,8 +146,6 @@ void beginDeepSleep(unsigned long startTime, tm *timeInfo) {
 
   printHeapUsage();
 
-  toggleBuiltinLED(false);
-
   esp_sleep_enable_timer_wakeup(rtcDriftScaleSleepUs(sleepDuration * 1000000ULL));
   LOG_INFO("%s %ss", TXT_AWAKE_FOR, String((millis() - startTime) / 1000.0, 3).c_str());
   LOG_INFO("%s %llus", TXT_ENTERING_DEEP_SLEEP_FOR, sleepDuration);
@@ -136,12 +177,9 @@ void handleNetworkError(const unsigned char *icon, const String &statusStr, cons
   publishMqtt(batteryVoltage, batteryPercent, wifiRSSI, 0, sensorReadings);
 #endif
 
+  forgetWiFiAccessPoint();
   killWiFi();
-  initDisplay();
-  do {
-    drawError(icon, statusStr, tmpStr);
-  } while (display.nextPage());
-  powerOffDisplay();
+  showErrorScreen(icon, statusStr, tmpStr);
   beginDeepSleep(startTime, timeInfo);
 }
 
@@ -152,7 +190,6 @@ void handleNetworkError(const unsigned char *icon, const String &statusStr, cons
 void setup() {
   unsigned long startTime = millis();
   Serial.begin(115200);
-  toggleBuiltinLED(true);
 
   printHeapUsage();
 
@@ -189,6 +226,7 @@ void setup() {
           drawError(battery_alert_0deg_196x196, TXT_LOW_BATTERY);
         } while (display.nextPage());
         powerOffDisplay();
+        shownErrorScreenHash = 0;  // the panel no longer shows a network error
       }
 
       if (batteryVoltage <= CRIT_LOW_BATTERY_VOLTAGE) {  // critically low battery
@@ -244,19 +282,13 @@ void setup() {
   if (wifiStatus != WL_CONNECTED) {  // WiFi Connection Failed
     sensorExecution.close();
     killWiFi();
-    initDisplay();
     if (wifiStatus == WL_NO_SSID_AVAIL) {
       LOG_WARNING("%s", TXT_NETWORK_NOT_AVAILABLE);
-      do {
-        drawError(wifi_x_196x196, TXT_NETWORK_NOT_AVAILABLE);
-      } while (display.nextPage());
+      showErrorScreen(wifi_x_196x196, TXT_NETWORK_NOT_AVAILABLE);
     } else {
       LOG_WARNING("%s", TXT_WIFI_CONNECTION_FAILED);
-      do {
-        drawError(wifi_x_196x196, TXT_WIFI_CONNECTION_FAILED);
-      } while (display.nextPage());
+      showErrorScreen(wifi_x_196x196, TXT_WIFI_CONNECTION_FAILED);
     }
-    powerOffDisplay();
     beginDeepSleep(startTime, &timeInfo);
   }
 
@@ -269,9 +301,13 @@ void setup() {
   }
 
   unsigned long apiRequestsStartTime = millis();
+  // The requests below are dominated by CPU-bound TLS handshakes. Drop back
+  // as soon as they finish, before any error handling (MQTT, error screen).
+  setCpuFrequencyMhz(CPU_FREQ_FETCH_MHZ);
   // MAKE API REQUESTS — parallel with bounded pool (max 2 concurrent)
   auto fetchBundle = createFetchBundle(environment_data);
   auto results = executeParallel(fetchBundle.ops);
+  setCpuFrequencyMhz(CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ);
   for (size_t i = 0; i < fetchBundle.ops.size(); ++i) {
     if (!results[i].isOk() && fetchBundle.ops[i]->shouldAbortOnFailure()) {
       statusStr = fetchBundle.ops[i]->name();
@@ -321,6 +357,7 @@ void setup() {
     drawStatusBar(statusStr, refreshTimeStr, wifiRSSI, batteryVoltage);
   } while (display.nextPage());
   powerOffDisplay();
+  shownErrorScreenHash = 0;  // the weather screen replaced any error screen
 
   // DEEP SLEEP
   beginDeepSleep(startTime, &timeInfo);

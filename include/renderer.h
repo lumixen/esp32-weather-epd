@@ -80,6 +80,7 @@ void drawMultiLnString(int16_t x, int16_t y, const String &text, alignment_t ali
 void beginLightSleep(const void *);
 void initDisplay();
 void powerOffDisplay();
+bool epdRefreshCompleted();
 void drawCurrentConditions(const weather_report_t &report);
 void drawForecast(const weather_report_t &report, tm timeInfo);
 void drawAlerts(weather_report_t &report, const String &city, const String &date);
