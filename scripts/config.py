@@ -327,6 +327,7 @@ def generate(config_path, header_path, write_header=True):
     emit_define(header_lines, f"EPD_PANEL_{config.display.panel.name}")
     emit_define(header_lines, f"EPD_DRIVER_{config.display.driverBoard.name}")
     emit_define(header_lines, "EPD_FAST_REFRESH", 1 if config.display.fastRefresh else 0)
+    emit_typed(header_lines, "EPD_MAX_SCREEN_AGE_MINUTES", config.display.maxScreenAgeMinutes)
     # LOCALE is a token-pasting target in locale.cpp (no quotes)
     emit_define(header_lines, "LOCALE", config.rendering.locale.value)
 
@@ -441,7 +442,7 @@ def generate(config_path, header_path, write_header=True):
     # wifi configuration
     header_lines.append("// wifi configuration")
     emit_typed(header_lines, "WIFI_SSID", config.wifi.ssid)
-    emit_typed(header_lines, "WIFI_PASSWORD", config.wifi.password)
+    emit_typed(header_lines, "WIFI_PASSWORD", config.wifi.firmware_password())
     emit_typed(header_lines, "WIFI_TIMEOUT", config.wifi.timeoutMs)
     emit_define(header_lines, "WIFI_SCAN", 1 if config.wifi.scan else 0)
     if config.wifi.bssid is not None:

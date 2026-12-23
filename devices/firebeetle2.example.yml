@@ -18,6 +18,12 @@ display:
   # GDEY075T7 or a newer Waveshare v2 panel. It bypasses temperature
   # compensation, so keep it false for displays in cold locations.
   fastRefresh: false
+  # Skip the panel refresh while the weather screen is unchanged (the refresh
+  # time and the exact battery and signal readings do not count), but refresh
+  # anyway before the shown screen gets older than this many minutes. Needs at
+  # least twice schedule.refreshMinutes to have an effect. 0 refreshes on
+  # every wake.
+  maxScreenAgeMinutes: 0
   # Original FireBeetle 2 ESP32-E e-paper wiring.
   pins:
     busy: 14
@@ -49,6 +55,10 @@ wifi:
   password: your-wifi-password
   timeoutMs: 10000
   scan: false
+  # Derive the WPA2 key at build time so the device skips that computation on
+  # every join. Only for WPA2 networks; WPA3 and WPA2/WPA3 mixed networks
+  # reject it.
+  # precomputeKey: true
 
 ntp:
   servers:

@@ -360,7 +360,7 @@ The main configuration groups are:
 
 | Group | Purpose |
 |---|---|
-| `display` | E-paper panel, driver board, display pins, and fast refresh |
+| `display` | E-paper panel, driver board, display pins, fast refresh, and skipping unchanged refreshes |
 | `providers` | Select forecast, air-quality, alert, and local sensor sources |
 | `wifi` | WiFi credentials and optional network settings |
 | `location` | Coordinates, city, and timezone |
@@ -391,8 +391,9 @@ The complete list of valid values and validation rules is defined in
 
 A battery-powered display spends almost all of its energy while it is awake
 with WiFi on. Deep sleep between updates costs tens of microamps, mostly in
-the board's voltage regulator, battery divider, and LEDs. Most of the awake
-time goes to TLS handshakes, which are CPU-bound on these chips.
+the board's voltage regulator, battery divider, and LEDs. Without the
+measures below, most of the awake time goes to TLS handshakes, which are
+CPU-bound on these chips.
 
 The firmware keeps each wake short:
 
@@ -401,6 +402,18 @@ The firmware keeps each wake short:
   X25519 is disabled.
 - The CPU runs at 160 MHz only while the HTTPS requests run, and at 80 MHz
   otherwise.
+- TLS sessions are resumed across deep sleep. The session each HTTPS server
+  hands out is kept in RTC memory and offered on the next wake, which skips
+  the certificate verification and the key exchange. A server that no longer
+  accepts the session answers with a full handshake, so nothing fails. RTC
+  memory is cleared by a reset or power cycle; the first wake after one does
+  full handshakes. Nothing is written to flash. How long a session stays
+  valid is up to the server: when tested with 10 and 30 minutes between
+  connections, NOAA, Google Weather, MeteoAlarm, and MeteoSwiss observations
+  resumed; the MeteoSwiss forecast server resumed some of the time; Open-Meteo
+  and OpenWeatherMap did not, so their requests still do a full handshake
+  after a sleep. Within one wake, later requests to the same server
+  (OpenWeatherMap, NOAA) resume the session of the first.
 - The WiFi access point and channel are remembered across deep sleep, so the
   next join skips the channel scan (not when `wifi` sets `scan: true`). A
   wake that fails after joining, such as a failed time sync or request,
@@ -412,6 +425,13 @@ The firmware keeps each wake short:
   address. Keep static addresses outside the DHCP range, set `wifi.staticIp`,
   or delete `CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y` from
   `sdkconfig.defaults` to restore the probe.
+- DHCP asks for the address of the previous wake straight away instead of
+  discovering one first. The DHCP server still has to confirm it.
+- The TCP receive window holds a server's whole first burst (10 segments), so
+  responses up to about 14 KB need no extra round trip and large ones, such
+  as some countries' MeteoAlarm feeds, download faster.
+- Sunrise and sunset are computed once per day, and moonrise, moonset, and
+  the moon phase once per hour.
 - The board light-sleeps while the panel refreshes, and an error screen that
   is already displayed is not drawn again.
 
@@ -423,7 +443,68 @@ These settings have the largest effect:
 | Provider `transport` | `HTTPS_VERIFY` checks the server's certificate chain. `HTTPS_NO_VERIFY` skips those checks but accepts any server. `HTTP` avoids TLS entirely but sends your coordinates and data unencrypted. MeteoAlarm always uses HTTPS. |
 | `wifi.staticIp` | Skips DHCP. |
 | `display.fastRefresh` | Shorter panel refresh on supported panels. |
+| `display.maxScreenAgeMinutes` | Skips the panel refresh, and the flashing that comes with it, while the screen is unchanged. See below. |
+| `wifi.precomputeKey` | Skips the WPA2 key derivation on every join. WPA2 networks only. See below. |
 | `logLevel: info` or higher | Less serial output; on the ESP32 boards, serial logging blocks while it transmits. |
+
+### Skipping unchanged refreshes
+
+With a short `schedule.refreshMinutes`, most wakes fetch data that draws the
+same screen as before. Set `display.maxScreenAgeMinutes` to leave the panel
+alone on those wakes:
+
+```yaml
+display:
+  maxScreenAgeMinutes: 60
+schedule:
+  refreshMinutes: 10
+```
+
+The device still wakes and fetches on schedule. It refreshes the panel when
+anything on the screen would change, and otherwise once the shown screen
+would get older than the limit, so the refresh time in the status bar is
+never older than that. The refresh time itself and the exact battery
+percentage, voltage, and signal strength do not count as changes; the battery
+and WiFi icons do. The value must be at least twice `refreshMinutes`. `0`, the
+default, refreshes on every wake.
+
+### Precomputed WiFi key
+
+Joining a WPA2 network starts with deriving a key from the SSID and the
+passphrase, 4096 rounds of hashing that the device repeats on every wake.
+With `precomputeKey` the build does it once and the firmware carries the key
+instead of the passphrase:
+
+```yaml
+wifi:
+  ssid: your-wifi-ssid
+  password: your-wifi-password
+  precomputeKey: true
+```
+
+Use it only on WPA2 (WPA2-PSK) networks. WPA3 and WPA2/WPA3 mixed networks
+authenticate with the passphrase itself, and the join fails with a derived
+key. Rebuild after changing the SSID or the passphrase.
+
+### Checking where the time goes
+
+Every wake logs how long the phases of the previous wake took, in
+milliseconds (the numbers below only show the format):
+
+```text
+[inf] [main.cpp:228] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650), TLS sessions resumed: 2 of 4
+```
+
+`panel` is 0 when the refresh was skipped. The line is logged one wake late,
+after WiFi has connected, because boards with a native USB serial port
+(ESP32-C6) lose the port while the panel refreshes and for about a second
+after waking. A wake that fails to join WiFi does not log it. At
+`logLevel: debug`, each HTTPS connection also logs how long it took to set up
+and whether the session was resumed:
+
+```text
+[dbg] [tls_session_transport.cpp:236] TLS feeds.meteoalarm.org: connected in 190 ms (session resumed)
+```
 
 Hardware also matters:
 

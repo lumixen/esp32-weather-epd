@@ -69,6 +69,7 @@ static wl_status_t waitForWiFi(unsigned long timeoutMs) {
  * Returns WiFi status.
  */
 wl_status_t startWiFi(int8_t &wifiRSSI) {
+  const unsigned long startTime = millis();
   // Keep the station configuration in RAM: it is set on every boot, and storing
   // it would write NVS flash whenever the cached join parameters change.
   WiFi.persistent(false);
@@ -190,6 +191,7 @@ wl_status_t startWiFi(int8_t &wifiRSSI) {
     wifiRSSI = WiFi.RSSI();  // get WiFi signal strength now, because the WiFi
                              // will be turned off to save power!
     LOG_INFO("IP: %s", WiFi.localIP().toString().c_str());
+    LOG_INFO("WiFi connected in %lu ms", millis() - startTime);
 #if !WIFI_SCAN
     const uint8_t *connectedBssid = WiFi.BSSID();
     if (connectedBssid != nullptr) {

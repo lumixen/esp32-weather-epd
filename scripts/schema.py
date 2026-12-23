@@ -16,6 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from enum import Enum
+import hashlib
 import re
 from typing import Optional
 from typing import Annotated
@@ -408,6 +409,36 @@ class Wifi(BaseModel):
     scan: bool = False
     bssid: Optional[str] = None
     staticIp: Optional[StaticIpConfig] = None
+    # Derive the WPA2 key from ssid and password at build time, so that the
+    # device does not repeat the 4096-round derivation on every join. Only for
+    # WPA2 (WPA2-PSK) networks: WPA3 and WPA2/WPA3 mixed networks authenticate
+    # with the passphrase itself and reject the derived key.
+    precomputeKey: bool = False
+
+    @model_validator(mode="after")
+    def validate_precompute_key(self):
+        if self.precomputeKey:
+            if not 8 <= len(self.password.encode("utf-8")) <= 63:
+                raise ValueError(
+                    "wifi.precomputeKey requires wifi.password to be a WPA2 "
+                    "passphrase of 8 to 63 characters."
+                )
+            if not 1 <= len(self.ssid.encode("utf-8")) <= 32:
+                raise ValueError("wifi.precomputeKey requires wifi.ssid to be 1 to 32 bytes long.")
+        return self
+
+    def firmware_password(self):
+        """Password handed to the WiFi driver.
+
+        With precomputeKey this is the WPA2 pairwise master key
+        (PBKDF2-HMAC-SHA1 of the passphrase, salted with the SSID, 4096
+        rounds, 256 bits) as 64 hex digits, which the driver uses as is.
+        """
+        if not self.precomputeKey:
+            return self.password
+        return hashlib.pbkdf2_hmac(
+            "sha1", self.password.encode("utf-8"), self.ssid.encode("utf-8"), 4096, 32
+        ).hex()
 
     @model_validator(mode="after")
     def validate_scan_and_bssid(self):
@@ -463,6 +494,10 @@ class DisplayHardwareConfig(BaseModel):
     # newer Waveshare v2 batches) provides it; it bypasses temperature
     # compensation, so keep it off for displays in cold locations.
     fastRefresh: bool = False
+    # Skip the panel refresh while the weather screen is unchanged, but refresh
+    # anyway before the shown screen gets older than this many minutes.
+    # 0 refreshes on every wake.
+    maxScreenAgeMinutes: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def validate_fast_refresh_panel(self):
@@ -639,6 +674,18 @@ class ConfigSchema(BaseModel):
                         "https://www.meteoswiss.admin.ch/services-and-publications/applications/measurement-values.html"
                     )
         return values
+
+    @model_validator(mode="after")
+    def validate_max_screen_age(self):
+        max_age = self.display.maxScreenAgeMinutes
+        if 0 < max_age < 2 * self.schedule.refreshMinutes:
+            raise ValueError(
+                f"display.maxScreenAgeMinutes ({max_age}) has no effect below twice "
+                f"schedule.refreshMinutes ({self.schedule.refreshMinutes}): the screen "
+                "would reach that age before the next wake could refresh it. Use "
+                f"{2 * self.schedule.refreshMinutes} or more, or 0 to refresh on every wake."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_left_panel_layout(self):

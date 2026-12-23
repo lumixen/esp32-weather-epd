@@ -19,6 +19,7 @@
 #include <functional>
 #include <Arduino.h>
 #include "esp_http_client.h"
+#include "esp_transport.h"
 #include "provider_result.h"
 
 /* Called after a successful GET and HTTP 200 response. The callback owns
@@ -81,5 +82,7 @@ class EspHttpClientSession {
 
   esp_http_client_config_t config_;
   esp_http_client_handle_t client_ = nullptr;
+  // Session-resuming TLS transport of client_, or nullptr; outlives the client.
+  esp_transport_handle_t sessionTransport_ = nullptr;
   EspHttpResponseChunkHandler handleChunk_;
 };
