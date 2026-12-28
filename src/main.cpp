@@ -87,9 +87,36 @@ struct wake_stats_t {
 static constexpr uint32_t WAKE_STATS_MAGIC = 0x57414B45;  // "WAKE"
 RTC_DATA_ATTR static wake_stats_t wakeStats = {};
 
+// What the previous wake recorded, set aside at boot until
+// logPreviousWakeStats() reports it.
+static wake_stats_t previousWakeStats = {};
+
+/* Log the phase durations of the previous wake once, if it reached deep sleep.
+ * Called right before the panel is driven, for the weather screen and for an
+ * error screen alike: boards with a native USB serial port (ESP32-C6) lose the
+ * port while the panel refreshes and need up to a second to get it back after
+ * a wake, so a host sees little of what is logged before that second is over
+ * and nothing of what is logged once the refresh has started.
+ */
+static void logPreviousWakeStats() {
+  if (previousWakeStats.magic != WAKE_STATS_MAGIC) {
+    return;  // already logged, first wake after a reset, or that wake ended in a low-battery sleep
+  }
+  LOG_INFO("Previous wake: awake %lu ms (WiFi %lu, time sync %lu, fetch %lu, MQTT %lu, draw %lu, panel %lu), "
+           "TLS sessions resumed: %lu of %lu",
+           static_cast<unsigned long>(previousWakeStats.awakeMs), static_cast<unsigned long>(previousWakeStats.wifiMs),
+           static_cast<unsigned long>(previousWakeStats.timeSyncMs),
+           static_cast<unsigned long>(previousWakeStats.fetchMs), static_cast<unsigned long>(previousWakeStats.mqttMs),
+           static_cast<unsigned long>(previousWakeStats.drawMs), static_cast<unsigned long>(previousWakeStats.panelMs),
+           static_cast<unsigned long>(previousWakeStats.tlsResumed),
+           static_cast<unsigned long>(previousWakeStats.tlsHandshakes));
+  previousWakeStats.magic = 0;
+}
+
 /* Draw an error screen unless the same screen is already displayed.
  */
 void showErrorScreen(const uint8_t *bitmap_196x196, const String &errMsgLn1, const String &errMsgLn2 = "") {
+  logPreviousWakeStats();
   uint32_t hash = FNV1A_OFFSET_BASIS;
   hash = fnv1aHash(hash, &bitmap_196x196, sizeof(bitmap_196x196));
   hash = fnv1aHash(hash, errMsgLn1.c_str(), errMsgLn1.length() + 1);
@@ -214,28 +241,12 @@ void handleNetworkError(const unsigned char *icon, const String &statusStr, cons
 // When the screen behind shownWeatherScreenHash was drawn.
 RTC_DATA_ATTR static time_t shownWeatherScreenTime = 0;
 
-/* Hand over the phase durations the previous wake recorded and start
- * recording this wake.
+/* Set the phase durations the previous wake recorded aside for
+ * logPreviousWakeStats() and start recording this wake.
  */
-static wake_stats_t takePreviousWakeStats() {
-  const wake_stats_t previous = wakeStats;
+static void takePreviousWakeStats() {
+  previousWakeStats = wakeStats;
   wakeStats = {};
-  return previous;
-}
-
-/* Log the phase durations of a wake that reached deep sleep.
- */
-static void logWakeStats(const wake_stats_t &stats) {
-  if (stats.magic != WAKE_STATS_MAGIC) {
-    return;  // first wake after a reset, or the wake ended in a low-battery sleep
-  }
-  LOG_INFO("Previous wake: awake %lu ms (WiFi %lu, time sync %lu, fetch %lu, MQTT %lu, draw %lu, panel %lu), "
-           "TLS sessions resumed: %lu of %lu",
-           static_cast<unsigned long>(stats.awakeMs), static_cast<unsigned long>(stats.wifiMs),
-           static_cast<unsigned long>(stats.timeSyncMs), static_cast<unsigned long>(stats.fetchMs),
-           static_cast<unsigned long>(stats.mqttMs), static_cast<unsigned long>(stats.drawMs),
-           static_cast<unsigned long>(stats.panelMs), static_cast<unsigned long>(stats.tlsResumed),
-           static_cast<unsigned long>(stats.tlsHandshakes));
 }
 
 /* Returns true if the weather screen on the panel may stay: it shows what a
@@ -334,7 +345,7 @@ void setup() {
   Serial.begin(115200);
 
   printHeapUsage();
-  const wake_stats_t previousWake = takePreviousWakeStats();
+  takePreviousWakeStats();
 
   // Correct the wall clock for the slow-clock drift accumulated during the
   // previous deep sleep. Must run before any path (low battery, WiFi
@@ -440,10 +451,6 @@ void setup() {
   const unsigned long timeSyncStartTime = millis();
   bool timeConfigured = configureTime(&timeInfo);
   wakeStats.timeSyncMs = millis() - timeSyncStartTime;
-  // Logged here rather than at boot: a native USB serial port (ESP32-C6) needs
-  // about a second to come back after deep sleep and drops what is logged
-  // before that.
-  logWakeStats(previousWake);
 
   if (!timeConfigured) {
     LOG_WARNING("%s", TXT_TIME_SYNCHRONIZATION_FAILED);
@@ -506,6 +513,7 @@ void setup() {
     screenHash = hashWeatherScreen(dateStr, timeInfo, statusStr, wifiRSSI, batteryVoltage);
   }
   wakeStats.drawMs = millis() - drawStartTime;
+  logPreviousWakeStats();
 
   if (weatherScreenIsCurrent(screenHash)) {
     LOG_INFO("Screen content unchanged, skipping the panel refresh");

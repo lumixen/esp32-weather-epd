@@ -488,22 +488,23 @@ key. Rebuild after changing the SSID or the passphrase.
 
 ### Checking where the time goes
 
-Every wake logs how long the phases of the previous wake took, in
-milliseconds (the numbers below only show the format):
+Every log line starts with the time since the wake began, in seconds. Every
+wake also logs how long the phases of the previous wake took, in milliseconds
+(the numbers below only show the format):
 
 ```text
-[inf] [main.cpp:228] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650), TLS sessions resumed: 2 of 4
+[  3.412] [inf] [main.cpp:105] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650), TLS sessions resumed: 2 of 4
 ```
 
 `panel` is 0 when the refresh was skipped. The line is logged one wake late,
-after WiFi has connected, because boards with a native USB serial port
-(ESP32-C6) lose the port while the panel refreshes and for about a second
-after waking. A wake that fails to join WiFi does not log it. At
+right before the panel is refreshed, because boards with a native USB serial
+port (ESP32-C6) lose the port while the panel refreshes and for up to a second
+after waking. A wake that ends in the low-battery screen does not log it. At
 `logLevel: debug`, each HTTPS connection also logs how long it took to set up
 and whether the session was resumed:
 
 ```text
-[dbg] [tls_session_transport.cpp:236] TLS feeds.meteoalarm.org: connected in 190 ms (session resumed)
+[  1.204] [dbg] [tls_session_transport.cpp:234] TLS feeds.meteoalarm.org: connected in 190 ms (session resumed)
 ```
 
 Hardware also matters:
