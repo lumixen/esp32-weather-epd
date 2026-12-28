@@ -32,6 +32,12 @@ PlatformIO is NOT on `PATH`; use the project virtualenv binary:
   ESP-IDF isolates GPIOs during light sleep on the ESP32-C6, so
   `initDisplay()` exempts the e-paper output pins with `gpio_sleep_sel_dis()`
   (a no-op on the ESP32); otherwise they float while the panel refreshes.
+  On chips with a built-in USB serial port (`SOC_USB_SERIAL_JTAG_SUPPORTED`,
+  the ESP32-C6), `setup()` detaches that port for 250 ms after a power-on
+  reset (`reattachUsbSerialAfterPowerOn()` in `main.cpp`): with the cable
+  attached, macOS takes the freshly reset chip for a low-speed device and
+  gives up on it until it reconnects, so the port would not appear until the
+  next wake from deep sleep.
 - Verify: builds must end with `[SUCCESS]`. Typical footprint with the example configs: ESP32 boards RAM ~29% (94 KB / 320 KB), Flash ~55% (1.7 MB / 3 MB); ESP32-C6 RAM ~29% (96 KB / 320 KB), Flash ~61% (1.9 MB / 3 MB).
 - Toolchain: PlatformIO Core 6.2 (SCons 4.11) needs pioarduino platform 55.03.312 or newer. Keep the `platform` URL in `platformio.ini` and the `platformio==` pins in `.github/workflows/build.yaml` and `test/docker/Dockerfile` in step. After changing the Dockerfile, run `docker rmi esp32-weather-epd-test` so `test/run_tests_docker.sh` rebuilds the image.
 - Upload to device: `~/.platformio/penv/bin/pio run -e <environment> -t upload`; serial monitor: `-t monitor` (115200 baud). The ESP32-C6 board logs over native USB CDC: its board definition's `build.extra_flags` (`ARDUINO_USB_MODE=1`, `ARDUINO_USB_CDC_ON_BOOT=1`) reach the IDF-compiled Arduino core because PlatformIO applies board flags before building frameworks.

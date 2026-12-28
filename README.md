@@ -667,6 +667,12 @@ or fails to connect, hold the BOOT button (GPIO9), press and release RST, then
 release BOOT and retry the upload. Reopen the serial monitor after the board
 wakes if the port reconnects.
 
+The port therefore exists only for the few seconds the board is awake. After
+the RST button is pressed, the firmware reconnects the port about a second
+into the boot. A board still running firmware without this reconnect may not
+show a port at all after RST on macOS while the cable is attached: unplug the
+cable, press RST, then plug it back in.
+
 The device wrapper also accepts the corresponding port for `monitor` and
 `flash-monitor`.
 
