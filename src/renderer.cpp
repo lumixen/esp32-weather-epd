@@ -1697,6 +1697,19 @@ void drawCurrentVisibility(const current_t &current) {
     return;
   }  // end drawOutlookGraph
 
+  /* Color of the battery reading and icon in the status bar.
+   */
+  uint16_t statusBarBatteryColor(uint32_t batVoltage) {
+#if defined(EPD_PANEL_GENERIC_3C_B) || defined(EPD_PANEL_DKE_3C_86BF) || defined(EPD_PANEL_GENERIC_7C_F)
+    if (batVoltage < WARN_BATTERY_VOLTAGE) {
+      return COLORS_STATUS_BAR_BATTERY_WARNING;
+    }
+#else
+  (void) batVoltage;
+#endif
+    return GxEPD_BLACK;
+  }  // end statusBarBatteryColor
+
   /* This function is responsible for drawing the status bar along the bottom of
    * the display.
    */
@@ -1710,11 +1723,7 @@ void drawCurrentVisibility(const current_t &current) {
 #if BATTERY_MONITORING
     // battery - (expecting 3.7v LiPo)
     uint8_t batPercent = calcBatPercent(batVoltage, MIN_BATTERY_VOLTAGE, MAX_BATTERY_VOLTAGE);
-#if defined(EPD_PANEL_GENERIC_3C_B) || defined(EPD_PANEL_DKE_3C_86BF) || defined(EPD_PANEL_GENERIC_7C_F)
-    if (batVoltage < WARN_BATTERY_VOLTAGE) {
-      dataColor = COLORS_STATUS_BAR_BATTERY_WARNING;
-    }
-#endif
+    dataColor = statusBarBatteryColor(batVoltage);
     dataStr = String(batPercent) + "%";
 #if STATUS_BAR_EXTRAS_BAT_VOLTAGE
     dataStr += " (" + String(std::round(batVoltage / 10.f) / 100.f, 2) + "v)";
@@ -1765,8 +1774,8 @@ void drawCurrentVisibility(const current_t &current) {
 #if BATTERY_MONITORING
     const uint8_t batPercent = calcBatPercent(batVoltage, MIN_BATTERY_VOLTAGE, MAX_BATTERY_VOLTAGE);
     display.addToContentHash(getBatBitmap24(batPercent), 24 * 24 / 8);
-    const uint8_t batWarning = batVoltage < WARN_BATTERY_VOLTAGE;  // warning color on color panels
-    display.addToContentHash(&batWarning, sizeof(batWarning));
+    const uint16_t batColor = statusBarBatteryColor(batVoltage);
+    display.addToContentHash(&batColor, sizeof(batColor));
 #else
   (void) batVoltage;
 #endif

@@ -92,6 +92,7 @@ void drawForecast(const weather_report_t &report, tm timeInfo);
 void drawAlerts(weather_report_t &report, const String &city, const String &date);
 void drawLocationDate(const String &city, const String &date);
 void drawOutlookGraph(const weather_report_t &report, tm timeInfo);
+uint16_t statusBarBatteryColor(uint32_t batVoltage);
 void drawStatusBar(const String &statusStr, const String &refreshTimeStr, int rssi, uint32_t batVoltage);
 void addStatusBarToContentHash(const String &statusStr, int rssi, uint32_t batVoltage);
 void drawError(const uint8_t *bitmap_196x196, const String &errMsgLn1, const String &errMsgLn2 = "");

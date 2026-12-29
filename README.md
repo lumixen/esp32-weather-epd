@@ -461,9 +461,12 @@ schedule:
 ```
 
 The device still wakes and fetches on schedule. It refreshes the panel when
-anything on the screen would change, and otherwise once the shown screen
-would get older than the limit, so the refresh time in the status bar is
-never older than that. The refresh time itself and the exact battery
+anything on the screen would change, and otherwise when the shown screen
+would be older than the limit by the next wake, so the refresh time in the
+status bar is never older than that. The one exception is a sleep that is
+itself longer than the limit: the last wake before such a night pause
+(`schedule.bedTime`) refreshes the panel, and that screen stays until the
+morning. The refresh time itself and the exact battery
 percentage, voltage, and signal strength do not count as changes; the battery
 and WiFi icons do. The value must be at least twice `refreshMinutes`. `0`, the
 default, refreshes on every wake.

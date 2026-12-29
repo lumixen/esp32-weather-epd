@@ -43,6 +43,7 @@
 #include "moon_tools.h"
 #include "sun_tools.h"
 #include "tls_session_transport.h"
+#include "wake_schedule.h"
 #if defined(HOME_ASSISTANT_MQTT_ENABLED) && HOME_ASSISTANT_MQTT_ENABLED
 #include "home_assistant_mqtt_client.h"
 #endif
@@ -153,45 +154,7 @@ void beginDeepSleep(unsigned long startTime, tm *timeInfo) {
     LOG_WARNING("%s", TXT_REFERENCING_OLDER_TIME_NOTICE);
   }
 
-  // To simplify sleep time calculations, the current time stored by timeInfo
-  // will be converted to time relative to the WAKE_TIME. This way if a
-  // SLEEP_DURATION is not a multiple of 60 minutes it can be more trivially,
-  // aligned and it can easily be deterimined whether we must sleep for
-  // additional time due to bedtime.
-  // i.e. when curHour == 0, then timeInfo->tm_hour == WAKE_TIME
-  int bedtimeHour = INT_MAX;
-  if (BED_TIME != WAKE_TIME) {
-    bedtimeHour = (BED_TIME - WAKE_TIME + 24) % 24;
-  }
-
-  // time is relative to wake time
-  int curHour = (timeInfo->tm_hour - WAKE_TIME + 24) % 24;
-  const int curMinute = curHour * 60 + timeInfo->tm_min;
-  const int curSecond = curHour * 3600 + timeInfo->tm_min * 60 + timeInfo->tm_sec;
-  const int desiredSleepSeconds = SLEEP_DURATION * 60;
-  const int offsetMinutes = curMinute % SLEEP_DURATION;
-  const int offsetSeconds = curSecond % desiredSleepSeconds;
-
-  // align wake time to nearest multiple of SLEEP_DURATION
-  int sleepMinutes = SLEEP_DURATION - offsetMinutes;
-  if (desiredSleepSeconds - offsetSeconds < 120 ||
-      offsetSeconds / (float) desiredSleepSeconds >
-          0.95f) {  // if we have a sleep time less than 2 minutes OR less 5% SLEEP_DURATION,
-    // skip to next alignment
-    sleepMinutes += SLEEP_DURATION;
-  }
-
-  // estimated wake time, if this falls in a sleep period then sleepDuration
-  // must be adjusted
-  const int predictedWakeHour = ((curMinute + sleepMinutes) / 60) % 24;
-
-  uint64_t sleepDuration;
-  if (predictedWakeHour < bedtimeHour) {
-    sleepDuration = sleepMinutes * 60 - timeInfo->tm_sec;
-  } else {
-    const int hoursUntilWake = 24 - curHour;
-    sleepDuration = hoursUntilWake * 3600ULL - (timeInfo->tm_min * 60ULL + timeInfo->tm_sec);
-  }
+  const uint64_t sleepDuration = secondsUntilNextWake(*timeInfo, SLEEP_DURATION, BED_TIME, WAKE_TIME);
 
   printHeapUsage();
 
@@ -250,24 +213,20 @@ static void takePreviousWakeStats() {
 }
 
 /* Returns true if the weather screen on the panel may stay: it shows what a
- * refresh would draw (`screenHash`, see ContentHashingDisplay) and is younger
- * than display.maxScreenAgeMinutes.
+ * refresh would draw (`screenHash`, see ContentHashingDisplay) and will still
+ * be within display.maxScreenAgeMinutes at the next wake.
  */
 static bool weatherScreenIsCurrent(uint32_t screenHash) {
   if (EPD_MAX_SCREEN_AGE_MINUTES <= 0 || screenHash == 0 || screenHash != shownWeatherScreenHash) {
     return false;
   }
+  // Leaving the screen leads straight to beginDeepSleep(), so the wake it
+  // schedules is the one computed here.
   const time_t now = time(nullptr);
-  if (now < shownWeatherScreenTime) {
-    return false;  // the clock was set back
-  }
-  // Wakes are SLEEP_DURATION apart and a refresh lands a few seconds into its
-  // wake, so count the screen's age in whole wake intervals rather than
-  // seconds. The screen may stay only if it will still be within the limit at
-  // the next wake, the next chance to refresh it.
-  const long long interval = SLEEP_DURATION * 60LL;
-  const long long wakesOld = (static_cast<long long>(now - shownWeatherScreenTime) + interval / 2) / interval;
-  return (wakesOld + 1) * interval <= EPD_MAX_SCREEN_AGE_MINUTES * 60LL;
+  tm localNow = {};
+  localtime_r(&now, &localNow);
+  const uint64_t secondsUntilWake = secondsUntilNextWake(localNow, SLEEP_DURATION, BED_TIME, WAKE_TIME);
+  return screenFreshUntilNextWake(shownWeatherScreenTime, now, secondsUntilWake, EPD_MAX_SCREEN_AGE_MINUTES);
 }
 
 /* Draw the weather screen except for its status bar.

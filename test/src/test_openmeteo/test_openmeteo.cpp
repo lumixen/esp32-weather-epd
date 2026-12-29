@@ -23,6 +23,7 @@
 #include "open_meteo_air_quality_provider.inc"
 #include "open_meteo_weather_provider.inc"
 #include "rtc_drift_correction.inc"
+#include "wake_schedule.inc"
 
 void setUp(void) { test_harness::dispatchSetUp(); }
 
@@ -40,6 +41,7 @@ void setup() {
   sun_tools_tests::registerTests();
   astro_cache_tests::registerTests();
   content_hashing_display_tests::registerTests();
+  wake_schedule_tests::registerTests();
   open_meteo_weather_tests::registerTests();
   open_meteo_air_quality_tests::registerTests();
   meteoalarm_tests::registerTests();

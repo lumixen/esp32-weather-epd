@@ -65,8 +65,7 @@ template<class Base> class ContentHashingDisplay : public Base {
 
   void drawPixel(int16_t x, int16_t y, uint16_t color) override {
     if (contentHashing_) {
-      mix((static_cast<uint32_t>(static_cast<uint16_t>(x)) << 16) | static_cast<uint16_t>(y));
-      mix(color);
+      hashPixel(static_cast<uint16_t>(x), static_cast<uint16_t>(y), color);
       return;
     }
     Base::drawPixel(x, y, color);
@@ -74,17 +73,21 @@ template<class Base> class ContentHashingDisplay : public Base {
 
   void fillScreen(uint16_t color) override {
     if (contentHashing_) {
-      mix(0xFFFFFFFFu);  // no pixel has this position word
-      mix(color);
+      hashPixel(0xFFFF, 0xFFFF, color);  // (-1, -1): a position off every screen stands for a fill
       return;
     }
     Base::fillScreen(color);
   }
 
  private:
-  // One FNV-1a step over a whole word; mixing per word rather than per byte
-  // keeps the per-pixel cost at two multiplications.
-  void mix(uint32_t value) { contentHash_ = (contentHash_ ^ value) * FNV1A_PRIME; }
+  // The hash goes over the bytes of the record. A multiplication only carries
+  // bits upwards, so every byte has to enter at the bottom of the hash:
+  // mixing a whole (x << 16 | y) word instead leaves the lower half of the
+  // hash blind to x, and a shape moved sideways can keep its hash.
+  void hashPixel(uint16_t x, uint16_t y, uint16_t color) {
+    const uint16_t record[] = {x, y, color};
+    contentHash_ = fnv1aHash(contentHash_, record, sizeof(record));
+  }
 
   bool contentHashing_ = false;
   uint32_t contentHash_ = FNV1A_OFFSET_BASIS;
