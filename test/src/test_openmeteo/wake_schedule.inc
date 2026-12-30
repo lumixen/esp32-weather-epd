@@ -113,6 +113,24 @@ static void test_last_wake_before_the_night_pause_replaces_the_screen(void) {
   TEST_ASSERT_TRUE(screenFreshUntilNextWake(shownAt, dayTime(23, 50, 4), untilWake(dayTime(23, 50, 4), 10, 6, 6), 60));
 }
 
+static void test_kept_screen_sleeps_until_the_wake_it_was_judged_against(void) {
+  // Judged at 10:18:00, the last second in which the next wake is 10:20: a
+  // screen from 10:00:06 stays within a 20 minute limit.
+  const time_t judgedAt = dayTime(10, 18, 0);
+  const time_t plannedWake = judgedAt + static_cast<time_t>(untilWake(judgedAt));
+  TEST_ASSERT_EQUAL_INT64(dayTime(10, 20, 0), plannedWake);
+  TEST_ASSERT_TRUE(screenStays(dayTime(10, 0, 6), judgedAt, 20));
+  // A second later the schedule skips to 10:30, when the screen would be
+  // 29:54 old. The sleep still ends at the planned wake.
+  const time_t sleepAt = dayTime(10, 18, 1);
+  TEST_ASSERT_EQUAL_UINT64(119 + 600, untilWake(sleepAt));
+  TEST_ASSERT_EQUAL_UINT64(119, secondsUntilPlannedWake(sleepAt, plannedWake, untilWake(sleepAt)));
+  // Without a plan, or with one that is not ahead, the schedule decides.
+  TEST_ASSERT_EQUAL_UINT64(119 + 600, secondsUntilPlannedWake(sleepAt, 0, untilWake(sleepAt)));
+  TEST_ASSERT_EQUAL_UINT64(119 + 600, secondsUntilPlannedWake(sleepAt, sleepAt, untilWake(sleepAt)));
+  TEST_ASSERT_EQUAL_UINT64(119 + 600, secondsUntilPlannedWake(sleepAt, sleepAt - 30, untilWake(sleepAt)));
+}
+
 static void test_screen_is_replaced_when_the_clock_was_set_back(void) {
   TEST_ASSERT_FALSE(screenStays(dayTime(10, 0, 6), dayTime(9, 50, 4), 60));
 }
@@ -126,6 +144,7 @@ void registerTests() {
   RUN_TEST(wake_schedule_tests::test_screen_age_limit_is_exact_at_the_boundary);
   RUN_TEST(wake_schedule_tests::test_screen_drawn_off_schedule_does_not_outlive_the_limit);
   RUN_TEST(wake_schedule_tests::test_last_wake_before_the_night_pause_replaces_the_screen);
+  RUN_TEST(wake_schedule_tests::test_kept_screen_sleeps_until_the_wake_it_was_judged_against);
   RUN_TEST(wake_schedule_tests::test_screen_is_replaced_when_the_clock_was_set_back);
 }
 

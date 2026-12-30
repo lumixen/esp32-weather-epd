@@ -101,11 +101,60 @@ static void test_forget_drops_only_that_key(void) {
   TEST_ASSERT_TRUE(tlsSessionCacheStore(keyA, blob, sizeof(blob)));
   TEST_ASSERT_TRUE(tlsSessionCacheStore(keyB, blob, sizeof(blob)));
 
-  tlsSessionCacheForget(keyA);
-
   uint8_t loaded[TLS_SESSION_CACHE_MAX_BYTES];
+  uint32_t generation = 0;
+  TEST_ASSERT_EQUAL_UINT32(sizeof(blob), tlsSessionCacheLoad(keyA, loaded, sizeof(loaded), &generation));
+  TEST_ASSERT_NOT_EQUAL(0, generation);
+  tlsSessionCacheForget(keyA, generation);
+
   TEST_ASSERT_EQUAL_UINT32(0, tlsSessionCacheLoad(keyA, loaded, sizeof(loaded)));
   TEST_ASSERT_EQUAL_UINT32(sizeof(blob), tlsSessionCacheLoad(keyB, loaded, sizeof(loaded)));
+}
+
+// Two connections to one server at a time: the first loads a session, the
+// second stores `storedSince` under the same key, then the first fails and
+// forgets what it loaded. Returns the length the cache holds afterwards.
+static size_t lengthLeftAfterLateForget(const uint8_t *storedSince, size_t storedSinceLength) {
+  const uint32_t key = tlsSessionCacheKey("api.example.org", 443, true);
+  uint8_t first[64];
+  fillBlob(first, sizeof(first), 1);
+  TEST_ASSERT_TRUE(tlsSessionCacheStore(key, first, sizeof(first)));
+  uint8_t loaded[TLS_SESSION_CACHE_MAX_BYTES];
+  uint32_t generation = 0;
+  TEST_ASSERT_EQUAL_UINT32(sizeof(first), tlsSessionCacheLoad(key, loaded, sizeof(loaded), &generation));
+
+  if (storedSince != nullptr) {
+    TEST_ASSERT_TRUE(tlsSessionCacheStore(key, storedSince, storedSinceLength));
+  }
+  tlsSessionCacheForget(key, generation);
+  return tlsSessionCacheLoad(key, loaded, sizeof(loaded));
+}
+
+static void test_forget_spares_a_session_stored_since_the_load(void) {
+  TEST_ASSERT_EQUAL_UINT32(0, lengthLeftAfterLateForget(nullptr, 0));  // nothing stored since: dropped
+
+  uint8_t newer[80];
+  fillBlob(newer, sizeof(newer), 9);
+  TEST_ASSERT_EQUAL_UINT32(sizeof(newer), lengthLeftAfterLateForget(newer, sizeof(newer)));
+
+  // The same session stored again: another connection has just used it.
+  uint8_t same[64];
+  fillBlob(same, sizeof(same), 1);
+  TEST_ASSERT_EQUAL_UINT32(sizeof(same), lengthLeftAfterLateForget(same, sizeof(same)));
+}
+
+static void test_forget_needs_the_generation_of_a_load(void) {
+  const uint32_t key = tlsSessionCacheKey("api.example.org", 443, true);
+  uint8_t loaded[TLS_SESSION_CACHE_MAX_BYTES];
+  uint32_t generation = 7;
+  TEST_ASSERT_EQUAL_UINT32(0, tlsSessionCacheLoad(key, loaded, sizeof(loaded), &generation));
+  TEST_ASSERT_EQUAL_UINT32(0, generation);  // nothing loaded, nothing to forget
+
+  uint8_t blob[64];
+  fillBlob(blob, sizeof(blob), 3);
+  TEST_ASSERT_TRUE(tlsSessionCacheStore(key, blob, sizeof(blob)));
+  tlsSessionCacheForget(key, generation);  // a connection that found the cache empty
+  TEST_ASSERT_EQUAL_UINT32(sizeof(blob), tlsSessionCacheLoad(key, loaded, sizeof(loaded)));
 }
 
 static void test_full_cache_replaces_the_session_stored_longest_ago(void) {
@@ -146,6 +195,8 @@ void registerTests() {
   RUN_TEST(tls_session_cache_tests::test_store_replaces_the_previous_session_of_a_key);
   RUN_TEST(tls_session_cache_tests::test_largest_session_fits_and_a_larger_one_is_rejected);
   RUN_TEST(tls_session_cache_tests::test_forget_drops_only_that_key);
+  RUN_TEST(tls_session_cache_tests::test_forget_spares_a_session_stored_since_the_load);
+  RUN_TEST(tls_session_cache_tests::test_forget_needs_the_generation_of_a_load);
   RUN_TEST(tls_session_cache_tests::test_full_cache_replaces_the_session_stored_longest_ago);
 }
 

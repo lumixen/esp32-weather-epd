@@ -71,13 +71,16 @@ void closeConnection(TlsSessionTransport &context) {
 }
 
 /* Rebuild the session cached under `key`, or return nullptr. The caller
- * releases it with esp_tls_free_client_session().
+ * releases it with esp_tls_free_client_session(). `generation` receives the
+ * generation of the cache entry that was read, 0 if there was none: this
+ * connection may drop that entry, but not one stored after it by the other
+ * fetch worker.
  */
-esp_tls_client_session_t *loadCachedSession(uint32_t key) {
+esp_tls_client_session_t *loadCachedSession(uint32_t key, uint32_t &generation) {
   // On the heap: this runs on a fetch worker right before the handshake, whose
   // elliptic-curve code needs the stack.
   std::vector<uint8_t> blob(TLS_SESSION_CACHE_MAX_BYTES);
-  const size_t length = tlsSessionCacheLoad(key, blob.data(), blob.size());
+  const size_t length = tlsSessionCacheLoad(key, blob.data(), blob.size(), &generation);
   if (length == 0) {
     return nullptr;
   }
@@ -88,7 +91,7 @@ esp_tls_client_session_t *loadCachedSession(uint32_t key) {
       // Stored by a build with a different mbedTLS configuration, or corrupt.
       esp_tls_free_client_session(session);
       session = nullptr;
-      tlsSessionCacheForget(key);
+      tlsSessionCacheForget(key, generation);
     }
   }
   mbedtls_platform_zeroize(blob.data(), blob.size());
@@ -97,11 +100,14 @@ esp_tls_client_session_t *loadCachedSession(uint32_t key) {
 
 /* Cache the session the handshake of `tls` ended with. Returns true if it
  * continues `offered`, i.e. the server resumed the offered session.
+ * `generation` is the cache entry this connection read (see
+ * loadCachedSession()), which goes if the new session cannot replace it.
  */
-bool cacheNegotiatedSession(uint32_t key, esp_tls_t *tls, const esp_tls_client_session_t *offered) {
+bool cacheNegotiatedSession(uint32_t key, esp_tls_t *tls, const esp_tls_client_session_t *offered,
+                            uint32_t generation) {
   esp_tls_client_session_t *negotiated = esp_tls_get_client_session(tls);
   if (negotiated == nullptr) {
-    tlsSessionCacheForget(key);
+    tlsSessionCacheForget(key, generation);
     return false;
   }
 
@@ -126,7 +132,7 @@ bool cacheNegotiatedSession(uint32_t key, esp_tls_t *tls, const esp_tls_client_s
   } else {
     // Typically a session ticket too large for a cache slot.
     LOG_DEBUG("TLS session not cached (mbedTLS error -0x%04x)", static_cast<unsigned>(-result));
-    tlsSessionCacheForget(key);
+    tlsSessionCacheForget(key, generation);
   }
   mbedtls_platform_zeroize(blob.data(), blob.size());
   return resumed;
@@ -193,7 +199,8 @@ int transportConnect(esp_transport_handle_t transport, const char *host, int por
   closeConnection(*context);
 
   const uint32_t key = tlsSessionCacheKey(host, port, context->crtBundleAttach != nullptr);
-  esp_tls_client_session_t *offered = loadCachedSession(key);
+  uint32_t generation = 0;
+  esp_tls_client_session_t *offered = loadCachedSession(key, generation);
   const bool sessionOffered = offered != nullptr;
 
   esp_tls_cfg_t config = {};
@@ -211,11 +218,12 @@ int transportConnect(esp_transport_handle_t transport, const char *host, int por
 
   bool resumed = false;
   if (connected) {
-    resumed = cacheNegotiatedSession(key, context->tls, offered);
+    resumed = cacheNegotiatedSession(key, context->tls, offered, generation);
   } else {
     if (sessionOffered) {
-      // Let the caller's retry start from a full handshake.
-      tlsSessionCacheForget(key);
+      // Let the caller's retry start from a full handshake, unless the other
+      // worker has stored a session for this server in the meantime.
+      tlsSessionCacheForget(key, generation);
     }
     closeConnection(*context);
   }

@@ -59,6 +59,13 @@ uint64_t secondsUntilNextWake(const tm &now, int intervalMinutes, int bedHour, i
   return hoursUntilWake * 3600ULL - (now.tm_min * 60ULL + now.tm_sec);
 }  // end secondsUntilNextWake
 
+uint64_t secondsUntilPlannedWake(time_t now, time_t plannedWake, uint64_t scheduledSeconds) {
+  if (plannedWake > now) {
+    return static_cast<uint64_t>(plannedWake - now);
+  }
+  return scheduledSeconds;
+}  // end secondsUntilPlannedWake
+
 bool screenFreshUntilNextWake(time_t shownAt, time_t now, uint64_t secondsUntilWake, int maxAgeMinutes) {
   if (now < shownAt) {
     return false;  // the clock was set back

@@ -143,8 +143,10 @@ void showErrorScreen(const uint8_t *bitmap_196x196, const String &errMsgLn1, con
 
 /* Put esp32 into ultra low-power deep sleep (<11μA).
  * Aligns wake time to the minute. Sleep times defined in config.
+ * A caller that already counts on the next wake passes it as `plannedWake`
+ * (see secondsUntilPlannedWake()).
  */
-void beginDeepSleep(unsigned long startTime, tm *timeInfo) {
+void beginDeepSleep(unsigned long startTime, tm *timeInfo, time_t plannedWake = 0) {
   // Snapshot the clock without waiting: WiFi is already off, so a clock that is
   // not set now will not become set. getLocalTime() would wait 5 s, and with a
   // 0 ms timeout it can return without reading the clock at all.
@@ -154,7 +156,8 @@ void beginDeepSleep(unsigned long startTime, tm *timeInfo) {
     LOG_WARNING("%s", TXT_REFERENCING_OLDER_TIME_NOTICE);
   }
 
-  const uint64_t sleepDuration = secondsUntilNextWake(*timeInfo, SLEEP_DURATION, BED_TIME, WAKE_TIME);
+  const uint64_t sleepDuration =
+      secondsUntilPlannedWake(now, plannedWake, secondsUntilNextWake(*timeInfo, SLEEP_DURATION, BED_TIME, WAKE_TIME));
 
   printHeapUsage();
 
@@ -201,7 +204,8 @@ void handleNetworkError(const unsigned char *icon, const String &statusStr, cons
 
 #if !defined(PIO_UNIT_TESTING)
 
-// When the screen behind shownWeatherScreenHash was drawn.
+// The refresh time that the screen behind shownWeatherScreenHash shows in its
+// status bar; the screen's age counts from it.
 RTC_DATA_ATTR static time_t shownWeatherScreenTime = 0;
 
 /* Set the phase durations the previous wake recorded aside for
@@ -214,19 +218,23 @@ static void takePreviousWakeStats() {
 
 /* Returns true if the weather screen on the panel may stay: it shows what a
  * refresh would draw (`screenHash`, see ContentHashingDisplay) and will still
- * be within display.maxScreenAgeMinutes at the next wake.
+ * be within display.maxScreenAgeMinutes at the next wake. That wake is then
+ * stored in `plannedWake`, and the device has to sleep until it: see
+ * secondsUntilPlannedWake().
  */
-static bool weatherScreenIsCurrent(uint32_t screenHash) {
+static bool weatherScreenIsCurrent(uint32_t screenHash, time_t &plannedWake) {
   if (EPD_MAX_SCREEN_AGE_MINUTES <= 0 || screenHash == 0 || screenHash != shownWeatherScreenHash) {
     return false;
   }
-  // Leaving the screen leads straight to beginDeepSleep(), so the wake it
-  // schedules is the one computed here.
   const time_t now = time(nullptr);
   tm localNow = {};
   localtime_r(&now, &localNow);
   const uint64_t secondsUntilWake = secondsUntilNextWake(localNow, SLEEP_DURATION, BED_TIME, WAKE_TIME);
-  return screenFreshUntilNextWake(shownWeatherScreenTime, now, secondsUntilWake, EPD_MAX_SCREEN_AGE_MINUTES);
+  if (!screenFreshUntilNextWake(shownWeatherScreenTime, now, secondsUntilWake, EPD_MAX_SCREEN_AGE_MINUTES)) {
+    return false;
+  }
+  plannedWake = now + static_cast<time_t>(secondsUntilWake);
+  return true;
 }
 
 /* Draw the weather screen except for its status bar.
@@ -462,6 +470,8 @@ void setup() {
 
   String refreshTimeStr;
   getRefreshTimeStr(refreshTimeStr, timeConfigured, &timeInfo);
+  tm refreshTimeInfo = timeInfo;  // mktime() may normalize its argument
+  const time_t refreshTime = mktime(&refreshTimeInfo);
   String dateStr;
   getDateStr(dateStr, &timeInfo);
 
@@ -474,7 +484,8 @@ void setup() {
   wakeStats.drawMs = millis() - drawStartTime;
   logPreviousWakeStats();
 
-  if (weatherScreenIsCurrent(screenHash)) {
+  time_t plannedWake = 0;
+  if (weatherScreenIsCurrent(screenHash, plannedWake)) {
     LOG_INFO("Screen content unchanged, skipping the panel refresh");
   } else {
     // RENDER FULL REFRESH
@@ -492,13 +503,13 @@ void setup() {
     shownErrorScreenHash = 0;  // the weather screen replaced any error screen
     if (refreshCompleted) {
       shownWeatherScreenHash = screenHash;
-      shownWeatherScreenTime = time(nullptr);
+      shownWeatherScreenTime = refreshTime;
     }
     wakeStats.panelMs = millis() - panelStartTime;
   }
 
   // DEEP SLEEP
-  beginDeepSleep(startTime, &timeInfo);
+  beginDeepSleep(startTime, &timeInfo, plannedWake);
 }  // end setup
 
 /* This will never run

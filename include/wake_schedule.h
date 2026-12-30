@@ -31,6 +31,14 @@
  */
 uint64_t secondsUntilNextWake(const tm &now, int intervalMinutes, int bedHour, int wakeHour);
 
+/* Seconds to sleep at `now`. `plannedWake` is a wake that a decision earlier
+ * in this wake already counts on, and the sleep ends at it: scheduling again
+ * from a later reading of the clock could skip to the alignment after it.
+ * Without a plan (0), or with one that is not ahead of `now`, the result is
+ * `scheduledSeconds`, the schedule as of `now`.
+ */
+uint64_t secondsUntilPlannedWake(time_t now, time_t plannedWake, uint64_t scheduledSeconds);
+
 /* Returns true if a screen drawn at `shownAt` may stay on the panel at `now`:
  * it will be no older than `maxAgeMinutes` at the next wake, `secondsUntilWake`
  * away, which is the next chance to replace it. A screen can therefore

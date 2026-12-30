@@ -46,9 +46,11 @@ inline constexpr size_t TLS_SESSION_CACHE_SLOTS = 4;
 uint32_t tlsSessionCacheKey(const char *host, int port, bool verified);
 
 /* Copy the session stored under `key` into `buffer`. Returns its length, or 0
- * when there is none or it does not fit `capacity`.
+ * when there is none or it does not fit `capacity`. `generation`, if given,
+ * receives a value that identifies this entry until the next store under
+ * `key` (see tlsSessionCacheForget()), or 0 when nothing is returned.
  */
-size_t tlsSessionCacheLoad(uint32_t key, uint8_t *buffer, size_t capacity);
+size_t tlsSessionCacheLoad(uint32_t key, uint8_t *buffer, size_t capacity, uint32_t *generation = nullptr);
 
 /* Store a session under `key`, replacing the previous one. When all slots are
  * taken, the one last stored longest ago is replaced. Returns false (and forgets
@@ -57,8 +59,12 @@ size_t tlsSessionCacheLoad(uint32_t key, uint8_t *buffer, size_t capacity);
  */
 bool tlsSessionCacheStore(uint32_t key, const uint8_t *data, size_t length);
 
-/* Drop the session stored under `key`, if any. */
-void tlsSessionCacheForget(uint32_t key);
+/* Drop the session stored under `key` if it is still the entry that
+ * tlsSessionCacheLoad() reported as `generation`. A session that another task
+ * stored since then, or confirmed by storing it again, stays: the fetch
+ * workers connect to one server at the same time. Generation 0 drops nothing.
+ */
+void tlsSessionCacheForget(uint32_t key, uint32_t generation);
 
 /* Drop every session. */
 void tlsSessionCacheClear();

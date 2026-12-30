@@ -25,8 +25,10 @@
 namespace {
 
 struct tls_session_slot_t {
-  uint32_t key;    // 0 = empty
-  uint32_t stamp;  // order of the last store; the slot with the lowest stamp is replaced first
+  uint32_t key;  // 0 = empty
+  // Order of the last store, counted from 1: the slot with the lowest stamp is
+  // replaced first, and the stamp is the entry's generation.
+  uint32_t stamp;
   uint16_t length;
   uint8_t data[TLS_SESSION_CACHE_MAX_BYTES];
 };
@@ -87,7 +89,10 @@ uint32_t tlsSessionCacheKey(const char *host, int port, bool verified) {
   return hash == 0 ? 1 : hash;  // 0 marks an empty slot
 }
 
-size_t tlsSessionCacheLoad(uint32_t key, uint8_t *buffer, size_t capacity) {
+size_t tlsSessionCacheLoad(uint32_t key, uint8_t *buffer, size_t capacity, uint32_t *generation) {
+  if (generation != nullptr) {
+    *generation = 0;
+  }
   if (key == 0 || buffer == nullptr) {
     return 0;
   }
@@ -105,6 +110,9 @@ size_t tlsSessionCacheLoad(uint32_t key, uint8_t *buffer, size_t capacity) {
     return 0;
   }
   memcpy(buffer, slot->data, slot->length);
+  if (generation != nullptr) {
+    *generation = slot->stamp;
+  }
   return slot->length;
 }
 
@@ -146,14 +154,14 @@ bool tlsSessionCacheStore(uint32_t key, const uint8_t *data, size_t length) {
   return true;
 }
 
-void tlsSessionCacheForget(uint32_t key) {
-  if (key == 0) {
+void tlsSessionCacheForget(uint32_t key, uint32_t generation) {
+  if (key == 0 || generation == 0) {
     return;
   }
   std::lock_guard<std::mutex> lock(tlsSessionCacheMutex);
   ensureInitialized();
   tls_session_slot_t *slot = findSlot(key);
-  if (slot != nullptr) {
+  if (slot != nullptr && slot->stamp == generation) {
     clearSlot(*slot);
   }
 }
