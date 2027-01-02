@@ -134,12 +134,16 @@ uint64_t rtcDriftScaleSleepUs(uint64_t us) {
   return scaled;
 }  // end rtcDriftScaleSleepUs
 
+void applyTimezone() {
+  setenv("TZ", TIMEZONE_POSIX, 1);
+  tzset();
+}
+
 bool configureTime(tm *timeInfo) {
   // TIME SYNCHRONIZATION
   // Sync periodically based on configured interval (NTP_SYNC_INTERVAL_WAKEUPS) and wake-up counter.
   // If RTC time is not valid (e.g., after reset or power loss), force an immediate sync.
-  setenv("TZ", TIMEZONE, 1);
-  tzset();
+  applyTimezone();
 
   bool timeConfigured = false;
   readLocalTime(timeInfo);  // Updates timeInfo with current RTC time
@@ -160,7 +164,7 @@ bool configureTime(tm *timeInfo) {
     ntpSyncSemaphore = xSemaphoreCreateBinary();
     sntp_set_time_sync_notification_cb(timeSyncNotificationCallback);
     LOG_INFO("Synchronizing time...");
-    configTzTime(TIMEZONE, NTP_SERVER_1, NTP_SERVER_2);
+    configTzTime(TIMEZONE_POSIX, NTP_SERVER_1, NTP_SERVER_2);
     if (xSemaphoreTake(ntpSyncSemaphore, pdMS_TO_TICKS(NTP_TIMEOUT)) == pdTRUE) {
       unsigned long syncEnd = millis();
       readLocalTime(timeInfo);

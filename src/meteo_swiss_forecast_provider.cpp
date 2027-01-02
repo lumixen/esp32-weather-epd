@@ -27,6 +27,7 @@
 #include "iso8601.h"
 #include "meteo_swiss_forecast_provider.h"
 #include "provider_fetch_operations.h"
+#include "time_utils.h"
 
 namespace {
 
@@ -60,8 +61,7 @@ int64_t localMidnight(const String &date) {
   // The configured TZ is also used by the clock and renderer. mktime() is
   // deliberately used here instead of applying a fixed offset: Switzerland
   // changes between CET and CEST.
-  setenv("TZ", TIMEZONE, 1);
-  tzset();
+  applyTimezone();
   struct tm value = {};
   value.tm_year = date.substring(0, 4).toInt() - 1900;
   value.tm_mon = date.substring(5, 7).toInt() - 1;

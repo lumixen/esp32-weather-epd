@@ -384,6 +384,25 @@ rendering:
     6: WIND
 ```
 
+`location.timezone` takes a timezone database name or a POSIX TZ string:
+
+```yaml
+location:
+  timezone: Europe/Zurich
+  # or: timezone: CET-1CEST,M3.5.0,M10.5.0/3
+```
+
+The device has no timezone database, so the build looks the name up and gives
+the firmware the zone's POSIX rule. The rule covers summer and winter time, so
+the clock changes over on its own. Three limits follow from that:
+
+- The rule is fixed when the firmware is built. If a country changes its rules,
+  update the build machine's timezone database and rebuild.
+- A POSIX rule holds one yearly pattern. Times before the zone's latest rule
+  change, and exceptions such as Morocco's Ramadan shift, are not covered.
+- On Windows, which has no timezone database, the build installs the `tzdata`
+  Python package for the lookup.
+
 The complete list of valid values and validation rules is defined in
 [`scripts/schema.py`](scripts/schema.py).
 

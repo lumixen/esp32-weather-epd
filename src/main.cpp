@@ -320,6 +320,10 @@ void setup() {
   // is replaced without its interval ever being corrected.
   rtcDriftApplyWakeupCorrection();
 
+  // Every path below reads local time: deep sleep is aligned to it also after
+  // a failed WiFi join, which never reaches configureTime().
+  applyTimezone();
+
   // Open namespace for read/write to non-volatile storage
   prefs.begin(NVS_NAMESPACE, false);
 

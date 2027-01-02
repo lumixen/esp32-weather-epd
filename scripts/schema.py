@@ -21,7 +21,9 @@ import re
 from typing import Optional
 from typing import Annotated
 from typing import Union, Literal
-from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator, model_validator
+
+import posix_tz
 
 
 class DocEnum(Enum):
@@ -629,7 +631,20 @@ class LocationConfig(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     city: str
+    # A timezone database name (Europe/Zurich) or a POSIX TZ string
+    # (CET-1CEST,M3.5.0,M10.5.0/3). The build resolves a name to its POSIX
+    # string, which is what the device's C library reads.
     timezone: str
+
+    @field_validator("timezone")
+    @classmethod
+    def timezone_must_resolve(cls, value: str) -> str:
+        posix_tz.resolve(value)
+        return value
+
+    @property
+    def posix_timezone(self) -> str:
+        return posix_tz.resolve(self.timezone)
 
 
 class BatteryConfig(BaseModel):
