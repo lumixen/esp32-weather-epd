@@ -412,6 +412,11 @@ The firmware keeps each wake short:
   address. Keep static addresses outside the DHCP range, set `wifi.staticIp`,
   or delete `CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y` from
   `sdkconfig.defaults` to restore the probe.
+- DHCP asks for the address of the previous wake straight away instead of
+  discovering one first. The DHCP server still has to confirm it.
+- The TCP receive window holds a server's whole first burst (10 segments), so
+  responses up to about 14 KB need no extra round trip and large ones, such
+  as some countries' MeteoAlarm feeds, download faster.
 - The board light-sleeps while the panel refreshes, and an error screen that
   is already displayed is not drawn again.
 
