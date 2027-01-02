@@ -20,6 +20,10 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <soc/soc_caps.h>
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#include <hal/usb_serial_jtag_ll.h>
+#endif
 
 #include "_locale.h"
 #include "time_utils.h"
@@ -185,10 +189,47 @@ void handleNetworkError(const unsigned char *icon, const String &statusStr, cons
 
 #if !defined(PIO_UNIT_TESTING)
 
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+// How long the built-in USB serial port stays detached from the host after a
+// power-on reset. Only resets pay for it; a wake from deep sleep does not.
+static constexpr uint32_t USB_SERIAL_REATTACH_MS = 250;
+
+/* Detach the built-in USB serial port from the host and attach it again after
+ * a power-on reset (power applied, or the RST button).
+ *
+ * With the cable plugged in, the host starts enumerating the chip the moment
+ * the reset is released. macOS then takes the ESP32-C6 for a low-speed device,
+ * fails to address it and gives up until the device disconnects, so the port
+ * never appears during that boot. The same port enumerates when the host
+ * first sees it a moment later (cable plugged in after the reset, or a wake
+ * from deep sleep, where the firmware starts sooner). Taking both data lines
+ * low makes the host see a disconnect and detect the device again.
+ */
+static void reattachUsbSerialAfterPowerOn() {
+  if (esp_reset_reason() != ESP_RST_POWERON) {
+    return;
+  }
+  usb_serial_jtag_pull_override_vals_t pulls = {};
+  pulls.dp_pd = true;
+  pulls.dm_pd = true;
+  usb_serial_jtag_ll_phy_enable_pull_override(&pulls);
+  delay(USB_SERIAL_REATTACH_MS);
+  // Restore the full-speed pull-up before handing the pulls back to the USB
+  // controller, as the Arduino core does.
+  pulls = {};
+  pulls.dp_pu = true;
+  usb_serial_jtag_ll_phy_enable_pull_override(&pulls);
+  usb_serial_jtag_ll_phy_disable_pull_override();
+}
+#endif  // SOC_USB_SERIAL_JTAG_SUPPORTED
+
 /* Program entry point.
  */
 void setup() {
   unsigned long startTime = millis();
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+  reattachUsbSerialAfterPowerOn();
+#endif
   Serial.begin(115200);
 
   printHeapUsage();

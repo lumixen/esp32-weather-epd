@@ -42,6 +42,15 @@ static RTC_DATA_ATTR struct {
 // wall clock after the timer wakeup.
 static RTC_DATA_ATTR uint64_t rtcDriftLastSleepUs = 0;
 
+/* Read the wall clock into timeInfo without waiting. getLocalTime() polls for
+ * up to 5 s while the clock is unset (first boot, reset), which here would be
+ * 5 s spent with WiFi on before the time synchronization even starts.
+ */
+static void readLocalTime(tm *timeInfo) {
+  const time_t now = time(nullptr);
+  localtime_r(&now, timeInfo);
+}
+
 static void timeSyncNotificationCallback(struct timeval *tv) {
   // Can't use tv for RTC calibration as it always shows the time sync since the EPOCH
   // after the deep sleep.
@@ -133,7 +142,7 @@ bool configureTime(tm *timeInfo) {
   tzset();
 
   bool timeConfigured = false;
-  getLocalTime(timeInfo);  // Updates timeInfo with current RTC time
+  readLocalTime(timeInfo);  // Updates timeInfo with current RTC time
 
   unsigned int cyclesPerInterval = NTP_SYNC_INTERVAL_WAKEUPS;
   if (cyclesPerInterval < 1) {
@@ -154,7 +163,7 @@ bool configureTime(tm *timeInfo) {
     configTzTime(TIMEZONE, NTP_SERVER_1, NTP_SERVER_2);
     if (xSemaphoreTake(ntpSyncSemaphore, pdMS_TO_TICKS(NTP_TIMEOUT)) == pdTRUE) {
       unsigned long syncEnd = millis();
-      getLocalTime(timeInfo);
+      readLocalTime(timeInfo);
 
       timeConfigured = true;
 
