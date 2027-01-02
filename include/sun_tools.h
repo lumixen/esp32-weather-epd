@@ -26,3 +26,9 @@ typedef struct sun_state {
 
 sun_state_t getSunState(float latitude, float longitude);
 sun_state_t getSunState(float latitude, float longitude, time_t now);
+
+/* Same result as getSunState(latitude, longitude, now), computed once per
+ * local day: the previous result is kept in RTC memory, across deep sleep, and
+ * reused while `now` falls on the day it was computed for.
+ */
+sun_state_t getSunStateCached(float latitude, float longitude, time_t now);

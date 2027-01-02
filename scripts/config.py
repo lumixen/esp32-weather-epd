@@ -441,7 +441,7 @@ def generate(config_path, header_path, write_header=True):
     # wifi configuration
     header_lines.append("// wifi configuration")
     emit_typed(header_lines, "WIFI_SSID", config.wifi.ssid)
-    emit_typed(header_lines, "WIFI_PASSWORD", config.wifi.password)
+    emit_typed(header_lines, "WIFI_PASSWORD", config.wifi.firmware_password())
     emit_typed(header_lines, "WIFI_TIMEOUT", config.wifi.timeoutMs)
     emit_define(header_lines, "WIFI_SCAN", 1 if config.wifi.scan else 0)
     if config.wifi.bssid is not None:

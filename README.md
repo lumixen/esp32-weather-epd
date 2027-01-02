@@ -430,6 +430,8 @@ The firmware keeps each wake short:
 - The TCP receive window holds a server's whole first burst (10 segments), so
   responses up to about 14 KB need no extra round trip and large ones, such
   as some countries' MeteoAlarm feeds, download faster.
+- Sunrise and sunset are computed once per day, and moonrise, moonset, and
+  the moon phase once per hour.
 - The board light-sleeps while the panel refreshes, and an error screen that
   is already displayed is not drawn again.
 
@@ -441,7 +443,26 @@ These settings have the largest effect:
 | Provider `transport` | `HTTPS_VERIFY` checks the server's certificate chain. `HTTPS_NO_VERIFY` skips those checks but accepts any server. `HTTP` avoids TLS entirely but sends your coordinates and data unencrypted. MeteoAlarm always uses HTTPS. |
 | `wifi.staticIp` | Skips DHCP. |
 | `display.fastRefresh` | Shorter panel refresh on supported panels. |
+| `wifi.precomputeKey` | Skips the WPA2 key derivation on every join. WPA2 networks only. See below. |
 | `logLevel: info` or higher | Less serial output; on the ESP32 boards, serial logging blocks while it transmits. |
+
+### Precomputed WiFi key
+
+Joining a WPA2 network starts with deriving a key from the SSID and the
+passphrase, 4096 rounds of hashing that the device repeats on every wake.
+With `precomputeKey` the build does it once and the firmware carries the key
+instead of the passphrase:
+
+```yaml
+wifi:
+  ssid: your-wifi-ssid
+  password: your-wifi-password
+  precomputeKey: true
+```
+
+Use it only on WPA2 (WPA2-PSK) networks. WPA3 and WPA2/WPA3 mixed networks
+authenticate with the passphrase itself, and the join fails with a derived
+key. Rebuild after changing the SSID or the passphrase.
 
 ### Checking where the time goes
 
