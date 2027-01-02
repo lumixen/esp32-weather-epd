@@ -494,6 +494,10 @@ class DisplayHardwareConfig(BaseModel):
     # newer Waveshare v2 batches) provides it; it bypasses temperature
     # compensation, so keep it off for displays in cold locations.
     fastRefresh: bool = False
+    # Skip the panel refresh while the weather screen is unchanged, but refresh
+    # anyway before the shown screen gets older than this many minutes.
+    # 0 refreshes on every wake.
+    maxScreenAgeMinutes: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def validate_fast_refresh_panel(self):
@@ -670,6 +674,18 @@ class ConfigSchema(BaseModel):
                         "https://www.meteoswiss.admin.ch/services-and-publications/applications/measurement-values.html"
                     )
         return values
+
+    @model_validator(mode="after")
+    def validate_max_screen_age(self):
+        max_age = self.display.maxScreenAgeMinutes
+        if 0 < max_age < 2 * self.schedule.refreshMinutes:
+            raise ValueError(
+                f"display.maxScreenAgeMinutes ({max_age}) has no effect below twice "
+                f"schedule.refreshMinutes ({self.schedule.refreshMinutes}): the screen "
+                "would reach that age before the next wake could refresh it. Use "
+                f"{2 * self.schedule.refreshMinutes} or more, or 0 to refresh on every wake."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_left_panel_layout(self):

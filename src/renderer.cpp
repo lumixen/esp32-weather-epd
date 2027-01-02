@@ -26,6 +26,8 @@
 #include "logger.h"
 #include "moon_tools.h"
 
+#include <cstring>
+
 #include <driver/gpio.h>
 #include <esp_sleep.h>
 #include <soc/soc_caps.h>
@@ -45,23 +47,19 @@
 #include "icons/icons_196x196.h"
 
 #ifdef EPD_PANEL_GENERIC_BW_V2
-GxEPD2_BW<EpdBwV2Driver, EpdBwV2Driver::HEIGHT> display(EpdBwV2Driver(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
-                                                                      PIN_EPD_BUSY));
+EpdDisplay display(EpdBwV2Driver(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #endif
 #ifdef EPD_PANEL_GENERIC_3C_B
-GxEPD2_3C<GxEPD2_750c_Z08, GxEPD2_750c_Z08::HEIGHT / 2> display(GxEPD2_750c_Z08(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
-                                                                                PIN_EPD_BUSY));
+EpdDisplay display(GxEPD2_750c_Z08(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #endif
 #ifdef EPD_PANEL_DKE_3C_86BF
-GxEPD2_3C<GxEPD2_750c_86BF, GxEPD2_750c_86BF::HEIGHT / 2> display(GxEPD2_750c_86BF(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST,
-                                                                                   PIN_EPD_BUSY));
+EpdDisplay display(GxEPD2_750c_86BF(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #endif
 #ifdef EPD_PANEL_GENERIC_7C_F
-GxEPD2_7C<GxEPD2_730c_GDEY073D46, GxEPD2_730c_GDEY073D46::HEIGHT / 4> display(
-    GxEPD2_730c_GDEY073D46(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
+EpdDisplay display(GxEPD2_730c_GDEY073D46(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #endif
 #ifdef EPD_PANEL_GENERIC_BW_V1
-GxEPD2_BW<GxEPD2_750, GxEPD2_750::HEIGHT> display(GxEPD2_750(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
+EpdDisplay display(GxEPD2_750(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #endif
 
 /* Arm the e-paper BUSY pin as a light-sleep wakeup source that fires when the
@@ -282,6 +280,17 @@ void drawMultiLnString(int16_t x, int16_t y, const String &text, alignment_t ali
 
 // SPIClass hspi(HSPI);
 
+/* Set the drawing state the draw functions rely on. Touches no hardware, so a
+ * hash-only drawing pass (display.beginContentHash()) can run with the panel
+ * powered off.
+ */
+void prepareDisplayCanvas() {
+  display.setRotation(0);
+  display.setTextSize(1);
+  display.setTextColor(GxEPD_BLACK);
+  display.setTextWrap(false);
+}  // end prepareDisplayCanvas
+
 /* Initialize e-paper display
  */
 void initDisplay() {
@@ -309,10 +318,7 @@ void initDisplay() {
   SPI.begin(PIN_EPD_SCK, PIN_EPD_MISO, PIN_EPD_MOSI, PIN_EPD_CS);
   keepEpdPinsDrivenInLightSleep();
 
-  display.setRotation(0);
-  display.setTextSize(1);
-  display.setTextColor(GxEPD_BLACK);
-  display.setTextWrap(false);
+  prepareDisplayCanvas();
   display.setFullWindow();
   display.firstPage();
 
@@ -1691,6 +1697,19 @@ void drawCurrentVisibility(const current_t &current) {
     return;
   }  // end drawOutlookGraph
 
+  /* Color of the battery reading and icon in the status bar.
+   */
+  uint16_t statusBarBatteryColor(uint32_t batVoltage) {
+#if defined(EPD_PANEL_GENERIC_3C_B) || defined(EPD_PANEL_DKE_3C_86BF) || defined(EPD_PANEL_GENERIC_7C_F)
+    if (batVoltage < WARN_BATTERY_VOLTAGE) {
+      return COLORS_STATUS_BAR_BATTERY_WARNING;
+    }
+#else
+  (void) batVoltage;
+#endif
+    return GxEPD_BLACK;
+  }  // end statusBarBatteryColor
+
   /* This function is responsible for drawing the status bar along the bottom of
    * the display.
    */
@@ -1704,11 +1723,7 @@ void drawCurrentVisibility(const current_t &current) {
 #if BATTERY_MONITORING
     // battery - (expecting 3.7v LiPo)
     uint8_t batPercent = calcBatPercent(batVoltage, MIN_BATTERY_VOLTAGE, MAX_BATTERY_VOLTAGE);
-#if defined(EPD_PANEL_GENERIC_3C_B) || defined(EPD_PANEL_DKE_3C_86BF) || defined(EPD_PANEL_GENERIC_7C_F)
-    if (batVoltage < WARN_BATTERY_VOLTAGE) {
-      dataColor = COLORS_STATUS_BAR_BATTERY_WARNING;
-    }
-#endif
+    dataColor = statusBarBatteryColor(batVoltage);
     dataStr = String(batPercent) + "%";
 #if STATUS_BAR_EXTRAS_BAT_VOLTAGE
     dataStr += " (" + String(std::round(batVoltage / 10.f) / 100.f, 2) + "v)";
@@ -1748,6 +1763,26 @@ void drawCurrentVisibility(const current_t &current) {
 
     return;
   }  // end drawStatusBar
+
+  /* Fold what the status bar shows into the display's running content hash,
+   * coarsely: the refresh time and the exact battery and signal readings
+   * change on nearly every wake and would make every screen look new. The
+   * icons (which change in steps) and the status message stand in for them.
+   */
+  void addStatusBarToContentHash(const String &statusStr, int rssi, uint32_t batVoltage) {
+    display.addToContentHash(statusStr.c_str(), statusStr.length() + 1);
+#if BATTERY_MONITORING
+    const uint8_t batPercent = calcBatPercent(batVoltage, MIN_BATTERY_VOLTAGE, MAX_BATTERY_VOLTAGE);
+    display.addToContentHash(getBatBitmap24(batPercent), 24 * 24 / 8);
+    const uint16_t batColor = statusBarBatteryColor(batVoltage);
+    display.addToContentHash(&batColor, sizeof(batColor));
+#else
+  (void) batVoltage;
+#endif
+    const char *wifiDesc = getWiFidesc(rssi);
+    display.addToContentHash(wifiDesc, strlen(wifiDesc) + 1);
+    display.addToContentHash(getWiFiBitmap16(rssi), 16 * 16 / 8);
+  }  // end addStatusBarToContentHash
 
   /* This function is responsible for drawing prominent error messages to the
    * screen.

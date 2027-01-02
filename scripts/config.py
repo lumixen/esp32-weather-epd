@@ -327,6 +327,7 @@ def generate(config_path, header_path, write_header=True):
     emit_define(header_lines, f"EPD_PANEL_{config.display.panel.name}")
     emit_define(header_lines, f"EPD_DRIVER_{config.display.driverBoard.name}")
     emit_define(header_lines, "EPD_FAST_REFRESH", 1 if config.display.fastRefresh else 0)
+    emit_typed(header_lines, "EPD_MAX_SCREEN_AGE_MINUTES", config.display.maxScreenAgeMinutes)
     # LOCALE is a token-pasting target in locale.cpp (no quotes)
     emit_define(header_lines, "LOCALE", config.rendering.locale.value)
 
