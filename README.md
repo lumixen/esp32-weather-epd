@@ -425,6 +425,21 @@ These settings have the largest effect:
 | `display.fastRefresh` | Shorter panel refresh on supported panels. |
 | `logLevel: info` or higher | Less serial output; on the ESP32 boards, serial logging blocks while it transmits. |
 
+### Checking where the time goes
+
+Every log line starts with the time since the wake began, in seconds. Every
+wake also logs how long the phases of the previous wake took, in milliseconds
+(the numbers below only show the format):
+
+```text
+[  3.412] [inf] [main.cpp:105] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650)
+```
+
+The line is logged one wake late, right before the panel is refreshed, because
+boards with a native USB serial port (ESP32-C6) lose the port while the panel
+refreshes and for up to a second after waking. A wake that ends in the
+low-battery screen does not log it.
+
 Hardware also matters:
 
 - A battery voltage divider draws current all the time: about 21 µA for
