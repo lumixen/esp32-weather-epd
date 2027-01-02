@@ -18,15 +18,36 @@
 #include "esp_http_client_utils.h"
 
 #include <WiFi.h>
+#include <sdkconfig.h>
 #include "_locale.h"
 #include "display_utils.h"
 #include "logger.h"
+#include "tls_session_transport.h"
 
 namespace {
 
 constexpr int kHttpStatusOk = 200;
 constexpr int kMaxAttempts = 3;
 constexpr uint32_t kRetryDelayMs = 100;
+
+/* Give an HTTPS request the transport that resumes the server's TLS session
+ * from the previous wake. Returns the transport, which the caller destroys
+ * after cleaning up the client, or nullptr when the client's own transport is
+ * used.
+ */
+esp_transport_handle_t attachSessionTransport(const String &url, esp_http_client_config_t &config) {
+#if CONFIG_ESP_HTTP_CLIENT_ENABLE_CUSTOM_TRANSPORT
+  esp_transport_handle_t transport = tlsSessionTransportCreate(url, config);
+  if (transport != nullptr) {
+    config.transport = transport;
+  }
+  return transport;
+#else
+  (void) url;
+  (void) config;
+  return nullptr;
+#endif
+}
 
 }  // namespace
 
@@ -112,6 +133,7 @@ ProviderResult espHttpGetWithRetry(const String &url, const String &sanitizedUrl
     esp_http_client_config_t attemptConfig = config;
     attemptConfig.url = url.c_str();
     attemptConfig.method = HTTP_METHOD_GET;
+    esp_transport_handle_t sessionTransport = attachSessionTransport(url, attemptConfig);
 
     esp_http_client_handle_t client = esp_http_client_init(&attemptConfig);
     bool opened = false;
@@ -153,6 +175,10 @@ ProviderResult espHttpGetWithRetry(const String &url, const String &sanitizedUrl
       }
       esp_http_client_cleanup(client);
     }
+    if (sessionTransport != nullptr) {
+      // The client does not own a transport passed in through its config.
+      esp_transport_destroy(sessionTransport);
+    }
 
     LOG_INFO("%d %s", status, result.isOk() ? getHttpResponsePhrase(status) : result.detail().c_str());
     if (!result.isOk() && attempt + 1 < kMaxAttempts) {
@@ -171,6 +197,11 @@ EspHttpClientSession::~EspHttpClientSession() {
     esp_http_client_cleanup(client_);
     client_ = nullptr;
   }
+  if (sessionTransport_ != nullptr) {
+    // The client does not own a transport passed in through its config.
+    esp_transport_destroy(sessionTransport_);
+    sessionTransport_ = nullptr;
+  }
 }
 
 esp_err_t EspHttpClientSession::initialize(const String &url) {
@@ -179,7 +210,12 @@ esp_err_t EspHttpClientSession::initialize(const String &url) {
   sessionConfig.method = HTTP_METHOD_GET;
   sessionConfig.event_handler = &EspHttpClientSession::handleEvent;
   sessionConfig.user_data = this;
+  sessionTransport_ = attachSessionTransport(url, sessionConfig);
   client_ = esp_http_client_init(&sessionConfig);
+  if (client_ == nullptr && sessionTransport_ != nullptr) {
+    esp_transport_destroy(sessionTransport_);
+    sessionTransport_ = nullptr;
+  }
   return client_ == nullptr ? ESP_FAIL : ESP_OK;
 }
 

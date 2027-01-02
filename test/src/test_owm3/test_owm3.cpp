@@ -12,6 +12,7 @@
 #include "owm_v3_weather_provider.inc"
 #include "owm_air_quality_provider.inc"
 #include "fetch_executor.inc"
+#include "tls_session_cache.inc"
 
 void setUp(void) { test_harness::dispatchSetUp(); }
 
@@ -23,6 +24,7 @@ void setup() {
   // Run executor tests before the large parser fixtures so their FreeRTOS
   // worker tasks are fully reclaimed before the parser-heavy cases.
   fetch_executor_tests::registerTests();
+  tls_session_cache_tests::registerTests();
   owm_v3_provider_tests::registerTests();
   owm_weather_tests::registerTests();
   owm_air_quality_tests::registerTests();
