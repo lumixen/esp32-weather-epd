@@ -69,3 +69,13 @@ CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
 # and keep the configured fallback server (the default keeps only one).
 CONFIG_LWIP_SNTP_STARTUP_DELAY=n
 CONFIG_LWIP_SNTP_MAX_SERVERS=2
+# Ask the DHCP server for the previous address straight away (INIT-REBOOT)
+# instead of discovering one first. The server still has to confirm it. The
+# address is kept in NVS, which is only written when it changes.
+CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
+# Receive window of 10 segments instead of 4, the size of a server's first
+# flight, so that responses up to about 14 KB need no extra round trip and
+# large ones download faster. The receive mailbox must hold a full window
+# (window / MSS + 2).
+CONFIG_LWIP_TCP_WND_DEFAULT=14400
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=12
