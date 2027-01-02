@@ -360,7 +360,7 @@ The main configuration groups are:
 
 | Group | Purpose |
 |---|---|
-| `display` | E-paper panel, driver board, display pins, and fast refresh |
+| `display` | E-paper panel, driver board, display pins, fast refresh, and skipping unchanged refreshes |
 | `providers` | Select forecast, air-quality, alert, and local sensor sources |
 | `wifi` | WiFi credentials and optional network settings |
 | `location` | Coordinates, city, and timezone |
@@ -443,8 +443,33 @@ These settings have the largest effect:
 | Provider `transport` | `HTTPS_VERIFY` checks the server's certificate chain. `HTTPS_NO_VERIFY` skips those checks but accepts any server. `HTTP` avoids TLS entirely but sends your coordinates and data unencrypted. MeteoAlarm always uses HTTPS. |
 | `wifi.staticIp` | Skips DHCP. |
 | `display.fastRefresh` | Shorter panel refresh on supported panels. |
+| `display.maxScreenAgeMinutes` | Skips the panel refresh, and the flashing that comes with it, while the screen is unchanged. See below. |
 | `wifi.precomputeKey` | Skips the WPA2 key derivation on every join. WPA2 networks only. See below. |
 | `logLevel: info` or higher | Less serial output; on the ESP32 boards, serial logging blocks while it transmits. |
+
+### Skipping unchanged refreshes
+
+With a short `schedule.refreshMinutes`, most wakes fetch data that draws the
+same screen as before. Set `display.maxScreenAgeMinutes` to leave the panel
+alone on those wakes:
+
+```yaml
+display:
+  maxScreenAgeMinutes: 60
+schedule:
+  refreshMinutes: 10
+```
+
+The device still wakes and fetches on schedule. It refreshes the panel when
+anything on the screen would change, and otherwise when the shown screen
+would be older than the limit by the next wake, so the refresh time in the
+status bar is never older than that. The one exception is a sleep that is
+itself longer than the limit: the last wake before such a night pause
+(`schedule.bedTime`) refreshes the panel, and that screen stays until the
+morning. The refresh time itself and the exact battery
+percentage, voltage, and signal strength do not count as changes; the battery
+and WiFi icons do. The value must be at least twice `refreshMinutes`. `0`, the
+default, refreshes on every wake.
 
 ### Precomputed WiFi key
 
@@ -474,12 +499,12 @@ wake also logs how long the phases of the previous wake took, in milliseconds
 [  3.412] [inf] [main.cpp:105] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650), TLS sessions resumed: 2 of 4
 ```
 
-The line is logged one wake late, right before the panel is refreshed, because
-boards with a native USB serial port (ESP32-C6) lose the port while the panel
-refreshes and for up to a second after waking. A wake that ends in the
-low-battery screen does not log it. At `logLevel: debug`, each HTTPS
-connection also logs how long it took to set up and whether the session was
-resumed:
+`panel` is 0 when the refresh was skipped. The line is logged one wake late,
+right before the panel is refreshed, because boards with a native USB serial
+port (ESP32-C6) lose the port while the panel refreshes and for up to a second
+after waking. A wake that ends in the low-battery screen does not log it. At
+`logLevel: debug`, each HTTPS connection also logs how long it took to set up
+and whether the session was resumed:
 
 ```text
 [  1.204] [dbg] [tls_session_transport.cpp:234] TLS feeds.meteoalarm.org: connected in 190 ms (session resumed)

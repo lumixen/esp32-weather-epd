@@ -22,6 +22,7 @@
 #include <Arduino.h>
 #include <time.h>
 #include "weather_report.h"
+#include "content_hashing_display.h"
 #ifdef EPD_PANEL_DKE_3C_86BF
 #include <GxEPD2_750c_86BF.h>
 #endif
@@ -39,36 +40,40 @@ using EpdBwV2Driver = GxEPD2_750_GDEY075T7;
 #else
 using EpdBwV2Driver = GxEPD2_750_T7;
 #endif
-extern GxEPD2_BW<EpdBwV2Driver, EpdBwV2Driver::HEIGHT> display;
+using EpdDisplay = ContentHashingDisplay<GxEPD2_BW<EpdBwV2Driver, EpdBwV2Driver::HEIGHT>>;
 #endif
 #ifdef EPD_PANEL_GENERIC_3C_B
 #define DISP_WIDTH 800
 #define DISP_HEIGHT 480
 #define BUSY_LEVEL LOW
 #include <GxEPD2_3C.h>
-extern GxEPD2_3C<GxEPD2_750c_Z08, GxEPD2_750c_Z08::HEIGHT / 2> display;
+using EpdDisplay = ContentHashingDisplay<GxEPD2_3C<GxEPD2_750c_Z08, GxEPD2_750c_Z08::HEIGHT / 2>>;
 #endif
 #ifdef EPD_PANEL_DKE_3C_86BF
 #define DISP_WIDTH 800
 #define DISP_HEIGHT 480
 #define BUSY_LEVEL LOW
 #include <GxEPD2_3C.h>
-extern GxEPD2_3C<GxEPD2_750c_86BF, GxEPD2_750c_86BF::HEIGHT / 2> display;
+using EpdDisplay = ContentHashingDisplay<GxEPD2_3C<GxEPD2_750c_86BF, GxEPD2_750c_86BF::HEIGHT / 2>>;
 #endif
 #ifdef EPD_PANEL_GENERIC_7C_F
 #define DISP_WIDTH 800
 #define DISP_HEIGHT 480
 #define BUSY_LEVEL LOW
 #include <GxEPD2_7C.h>
-extern GxEPD2_7C<GxEPD2_730c_GDEY073D46, GxEPD2_730c_GDEY073D46::HEIGHT / 4> display;
+using EpdDisplay = ContentHashingDisplay<GxEPD2_7C<GxEPD2_730c_GDEY073D46, GxEPD2_730c_GDEY073D46::HEIGHT / 4>>;
 #endif
 #ifdef EPD_PANEL_GENERIC_BW_V1
 #define DISP_WIDTH 640
 #define DISP_HEIGHT 384
 #define BUSY_LEVEL LOW
 #include <GxEPD2_BW.h>
-extern GxEPD2_BW<GxEPD2_750, GxEPD2_750::HEIGHT> display;
+using EpdDisplay = ContentHashingDisplay<GxEPD2_BW<GxEPD2_750, GxEPD2_750::HEIGHT>>;
 #endif
+
+// The panel's GxEPD2 display, wrapped so that a drawing pass can be hashed
+// instead of rendered (see content_hashing_display.h).
+extern EpdDisplay display;
 
 typedef enum alignment { LEFT, RIGHT, CENTER } alignment_t;
 
@@ -78,6 +83,7 @@ void drawString(int16_t x, int16_t y, const String &text, alignment_t alignment,
 void drawMultiLnString(int16_t x, int16_t y, const String &text, alignment_t alignment, uint16_t max_width,
                        uint16_t max_lines, int16_t line_spacing, uint16_t color = GxEPD_BLACK);
 void beginLightSleep(const void *);
+void prepareDisplayCanvas();
 void initDisplay();
 void powerOffDisplay();
 bool epdRefreshCompleted();
@@ -86,7 +92,9 @@ void drawForecast(const weather_report_t &report, tm timeInfo);
 void drawAlerts(weather_report_t &report, const String &city, const String &date);
 void drawLocationDate(const String &city, const String &date);
 void drawOutlookGraph(const weather_report_t &report, tm timeInfo);
+uint16_t statusBarBatteryColor(uint32_t batVoltage);
 void drawStatusBar(const String &statusStr, const String &refreshTimeStr, int rssi, uint32_t batVoltage);
+void addStatusBarToContentHash(const String &statusStr, int rssi, uint32_t batVoltage);
 void drawError(const uint8_t *bitmap_196x196, const String &errMsgLn1, const String &errMsgLn2 = "");
 void drawCurrentAirQuality(const air_quality_t &air_quality);
 void drawCurrentHumidity(const current_t &current);
