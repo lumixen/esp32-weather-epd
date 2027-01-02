@@ -441,8 +441,11 @@ void setup() {
   LOG_INFO("Network operations took %ss", String(networkDuration / 1000.0, 3).c_str());
 
   const unsigned long drawStartTime = millis();
-  environment_data.sun = getSunState(LAT.toDouble(), LON.toDouble());
-  environment_data.moon = getMoonState(LAT.toDouble(), LON.toDouble());
+  // Sun and moon states change slowly and cost a few hundred milliseconds of
+  // software floating point, so they are reused across wakes.
+  const time_t now = time(nullptr);
+  environment_data.sun = getSunStateCached(LAT.toDouble(), LON.toDouble(), now);
+  environment_data.moon = getMoonStateCached(LAT.toDouble(), LON.toDouble(), now);
 
   String refreshTimeStr;
   getRefreshTimeStr(refreshTimeStr, timeConfigured, &timeInfo);

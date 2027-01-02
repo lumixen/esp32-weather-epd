@@ -53,6 +53,10 @@ wifi:
   password: your-wifi-password
   timeoutMs: 10000
   scan: false
+  # Derive the WPA2 key at build time so the device skips that computation on
+  # every join. Only for WPA2 networks; WPA3 and WPA2/WPA3 mixed networks
+  # reject it.
+  # precomputeKey: true
 
 ntp:
   servers:

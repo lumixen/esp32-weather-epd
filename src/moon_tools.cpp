@@ -19,7 +19,20 @@
 #include "logger.h"
 #include "moon_tools.h"
 
+#include <esp_attr.h>
+
 MoonPhase moonPhase;
+
+// Result of the last getMoonStateCached() computation. RTC memory is zeroed
+// on reset.
+struct moon_state_cache_t {
+  bool valid;
+  float latitude;
+  float longitude;
+  time_t window;  // now / MOON_STATE_CACHE_SECONDS of the computation
+  moon_state_t moon;
+};
+RTC_DATA_ATTR static moon_state_cache_t moonStateCache = {};
 
 // The MoonRise library returns the nearest rise and the nearest set to the
 // query time independently, so when the query time falls after today's set
@@ -60,4 +73,15 @@ moon_state_t getMoonState(float latitude, float longitude, time_t now) {
   float currentMoonPhase = moon.angleDeg / 360.0f;
   LOG_DEBUG("Moon phase: %s", String(currentMoonPhase, 4).c_str());
   return moon_state_t{moonrise, moonset, currentMoonPhase};
+}
+
+moon_state_t getMoonStateCached(float latitude, float longitude, time_t now) {
+  const time_t window = now / MOON_STATE_CACHE_SECONDS;
+  if (moonStateCache.valid && moonStateCache.window == window && moonStateCache.latitude == latitude &&
+      moonStateCache.longitude == longitude) {
+    return moonStateCache.moon;
+  }
+  const moon_state_t moon = getMoonState(latitude, longitude, now);
+  moonStateCache = {true, latitude, longitude, window, moon};
+  return moon;
 }

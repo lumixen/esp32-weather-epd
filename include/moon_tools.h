@@ -29,3 +29,14 @@ typedef struct moon_state {
 
 moon_state_t getMoonState(float latitude, float longitude);
 moon_state_t getMoonState(float latitude, float longitude, time_t now);
+
+// How long getMoonStateCached() reuses a result. Within an hour the moon
+// phase moves by about 0.1 % of a cycle, and the reported rise and set can
+// switch to the next ones at most this late.
+inline constexpr time_t MOON_STATE_CACHE_SECONDS = 3600;
+
+/* Like getMoonState(latitude, longitude, now), but computed once per
+ * MOON_STATE_CACHE_SECONDS window of `now`: the previous result is kept in RTC
+ * memory, across deep sleep, and reused within the window it was computed in.
+ */
+moon_state_t getMoonStateCached(float latitude, float longitude, time_t now);

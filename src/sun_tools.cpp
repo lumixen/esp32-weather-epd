@@ -19,6 +19,7 @@
 #include "logger.h"
 
 #include <SunRise.h>
+#include <esp_attr.h>
 #include <cmath>
 
 namespace {
@@ -38,6 +39,18 @@ time_t localNoon(time_t now) {
   const time_t result = mktime(&date);
   return result == static_cast<time_t>(-1) ? 0 : result;
 }
+
+// Result of the last getSunStateCached() computation. The sun state depends
+// only on the coordinates and the local noon it is computed for, so reusing it
+// for the rest of that day changes nothing. RTC memory is zeroed on reset.
+struct sun_state_cache_t {
+  bool valid;
+  float latitude;
+  float longitude;
+  time_t noon;
+  sun_state_t sun;
+};
+RTC_DATA_ATTR sun_state_cache_t sunStateCache = {};
 
 }  // namespace
 
@@ -62,4 +75,18 @@ sun_state_t getSunState(float latitude, float longitude, time_t now) {
   const time_t sunset = calculator.hasSet ? calculator.setTime : 0;
   LOG_DEBUG("Sunrise: %ld Sunset: %ld", static_cast<long>(sunrise), static_cast<long>(sunset));
   return sun_state_t{sunrise, sunset};
+}
+
+sun_state_t getSunStateCached(float latitude, float longitude, time_t now) {
+  const time_t noon = localNoon(now);
+  if (noon == 0) {
+    return getSunState(latitude, longitude, now);  // reports the failure
+  }
+  if (sunStateCache.valid && sunStateCache.noon == noon && sunStateCache.latitude == latitude &&
+      sunStateCache.longitude == longitude) {
+    return sunStateCache.sun;
+  }
+  const sun_state_t sun = getSunState(latitude, longitude, now);
+  sunStateCache = {true, latitude, longitude, noon, sun};
+  return sun;
 }
