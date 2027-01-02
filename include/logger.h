@@ -46,7 +46,9 @@ inline void setLogLevel(LogLevel level) { g_logLevel = level; }
 /* printf-style sink, guarded by the runtime level. Arguments are only
  * evaluated when the message is actually emitted. Format the prefix and body
  * before sending the complete line in one UART write; the ESP32 UART driver
- * serializes individual writes from concurrent tasks. */
+ * serializes individual writes from concurrent tasks. Each line starts with
+ * the time since boot in seconds, which is the time since the wake began: a
+ * wake from deep sleep is a boot, and the time runs on through light sleep. */
 inline void log_output(LogLevel level, const char *file, int line, const char *fmt, ...) {
   static const char *const LEVEL_NAMES[] = {"trc", "dbg", "inf", "wrn", "err", "crt"};
   if (level < g_logLevel) {
@@ -59,8 +61,10 @@ inline void log_output(LogLevel level, const char *file, int line, const char *f
   vsnprintf(body, sizeof(body), fmt, args);
   va_end(args);
 
+  const unsigned long uptimeMs = millis();
   char output[384];
-  snprintf(output, sizeof(output), "[%s] [%s:%d] %s\n", LEVEL_NAMES[static_cast<uint8_t>(level)], file, line, body);
+  snprintf(output, sizeof(output), "[%3lu.%03lu] [%s] [%s:%d] %s\n", uptimeMs / 1000, uptimeMs % 1000,
+           LEVEL_NAMES[static_cast<uint8_t>(level)], file, line, body);
   Serial.write(reinterpret_cast<const uint8_t *>(output), strlen(output));
   if (level >= LogLevel::CRITICAL) {
     Serial.flush();
