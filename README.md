@@ -391,8 +391,9 @@ The complete list of valid values and validation rules is defined in
 
 A battery-powered display spends almost all of its energy while it is awake
 with WiFi on. Deep sleep between updates costs tens of microamps, mostly in
-the board's voltage regulator, battery divider, and LEDs. Most of the awake
-time goes to TLS handshakes, which are CPU-bound on these chips.
+the board's voltage regulator, battery divider, and LEDs. Without the
+measures below, most of the awake time goes to TLS handshakes, which are
+CPU-bound on these chips.
 
 The firmware keeps each wake short:
 
@@ -401,6 +402,18 @@ The firmware keeps each wake short:
   X25519 is disabled.
 - The CPU runs at 160 MHz only while the HTTPS requests run, and at 80 MHz
   otherwise.
+- TLS sessions are resumed across deep sleep. The session each HTTPS server
+  hands out is kept in RTC memory and offered on the next wake, which skips
+  the certificate verification and the key exchange. A server that no longer
+  accepts the session answers with a full handshake, so nothing fails. RTC
+  memory is cleared by a reset or power cycle; the first wake after one does
+  full handshakes. Nothing is written to flash. How long a session stays
+  valid is up to the server: when tested with 10 and 30 minutes between
+  connections, NOAA, Google Weather, MeteoAlarm, and MeteoSwiss observations
+  resumed; the MeteoSwiss forecast server resumed some of the time; Open-Meteo
+  and OpenWeatherMap did not, so their requests still do a full handshake
+  after a sleep. Within one wake, later requests to the same server
+  (OpenWeatherMap, NOAA) resume the session of the first.
 - The WiFi access point and channel are remembered across deep sleep, so the
   next join skips the channel scan (not when `wifi` sets `scan: true`). A
   wake that fails after joining, such as a failed time sync or request,
@@ -437,13 +450,19 @@ wake also logs how long the phases of the previous wake took, in milliseconds
 (the numbers below only show the format):
 
 ```text
-[  3.412] [inf] [main.cpp:105] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650)
+[  3.412] [inf] [main.cpp:105] Previous wake: awake 5210 ms (WiFi 840, time sync 0, fetch 1320, MQTT 0, draw 410, panel 1650), TLS sessions resumed: 2 of 4
 ```
 
 The line is logged one wake late, right before the panel is refreshed, because
 boards with a native USB serial port (ESP32-C6) lose the port while the panel
 refreshes and for up to a second after waking. A wake that ends in the
-low-battery screen does not log it.
+low-battery screen does not log it. At `logLevel: debug`, each HTTPS
+connection also logs how long it took to set up and whether the session was
+resumed:
+
+```text
+[  1.204] [dbg] [tls_session_transport.cpp:234] TLS feeds.meteoalarm.org: connected in 190 ms (session resumed)
+```
 
 Hardware also matters:
 

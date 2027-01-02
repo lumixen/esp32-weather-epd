@@ -41,6 +41,7 @@
 #include "renderer.h"
 #include "moon_tools.h"
 #include "sun_tools.h"
+#include "tls_session_transport.h"
 #if defined(HOME_ASSISTANT_MQTT_ENABLED) && HOME_ASSISTANT_MQTT_ENABLED
 #include "home_assistant_mqtt_client.h"
 #endif
@@ -74,6 +75,8 @@ struct wake_stats_t {
   uint32_t drawMs;   // sun and moon state
   uint32_t panelMs;  // rendering, transfer and refresh; 0 if the panel was not refreshed
   uint32_t awakeMs;
+  uint32_t tlsHandshakes;
+  uint32_t tlsResumed;
 };
 static constexpr uint32_t WAKE_STATS_MAGIC = 0x57414B45;  // "WAKE"
 RTC_DATA_ATTR static wake_stats_t wakeStats = {};
@@ -93,11 +96,14 @@ static void logPreviousWakeStats() {
   if (previousWakeStats.magic != WAKE_STATS_MAGIC) {
     return;  // already logged, first wake after a reset, or that wake ended in a low-battery sleep
   }
-  LOG_INFO("Previous wake: awake %lu ms (WiFi %lu, time sync %lu, fetch %lu, MQTT %lu, draw %lu, panel %lu)",
+  LOG_INFO("Previous wake: awake %lu ms (WiFi %lu, time sync %lu, fetch %lu, MQTT %lu, draw %lu, panel %lu), "
+           "TLS sessions resumed: %lu of %lu",
            static_cast<unsigned long>(previousWakeStats.awakeMs), static_cast<unsigned long>(previousWakeStats.wifiMs),
            static_cast<unsigned long>(previousWakeStats.timeSyncMs),
            static_cast<unsigned long>(previousWakeStats.fetchMs), static_cast<unsigned long>(previousWakeStats.mqttMs),
-           static_cast<unsigned long>(previousWakeStats.drawMs), static_cast<unsigned long>(previousWakeStats.panelMs));
+           static_cast<unsigned long>(previousWakeStats.drawMs), static_cast<unsigned long>(previousWakeStats.panelMs),
+           static_cast<unsigned long>(previousWakeStats.tlsResumed),
+           static_cast<unsigned long>(previousWakeStats.tlsHandshakes));
   previousWakeStats.magic = 0;
 }
 
@@ -407,6 +413,7 @@ void setup() {
   auto results = executeParallel(fetchBundle.ops);
   setCpuFrequencyMhz(CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ);
   wakeStats.fetchMs = millis() - apiRequestsStartTime;
+  tlsSessionTransportCounts(wakeStats.tlsHandshakes, wakeStats.tlsResumed);
   for (size_t i = 0; i < fetchBundle.ops.size(); ++i) {
     if (!results[i].isOk() && fetchBundle.ops[i]->shouldAbortOnFailure()) {
       statusStr = fetchBundle.ops[i]->name();
