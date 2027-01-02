@@ -24,6 +24,12 @@
 #include "config.h"
 #include "_locale.h"
 
+/* Sets the configured timezone for localtime() and mktime(). The C library has
+ * no timezone database, so it is given TIMEZONE_POSIX: the POSIX rule the build
+ * resolved the configured timezone to, daylight saving time included.
+ */
+void applyTimezone();
+
 bool configureTime(tm *timeInfo);
 
 /*

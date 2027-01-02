@@ -82,7 +82,9 @@ ntp:
   timeoutMs: 20000
   rtcCorrection: true
 
-# Installation location and timezone.
+# Installation location and timezone. The timezone is a timezone database name
+# (Europe/London) or a POSIX TZ string (GMT0BST,M3.5.0/1,M10.5.0); summer and
+# winter time follow from either.
 location:
   latitude: 51.5072
   longitude: -0.1276

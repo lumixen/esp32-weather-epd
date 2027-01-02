@@ -5,8 +5,10 @@
 #include <memory>
 #include <vector>
 #include "../string_stream.h"
+#include "../local_time_assert.h"
 #include "noaa_forecast_provider.h"
 #include "fetch_operation.h"
+#include "time_utils.h"
 
 namespace test_noaa {
 
@@ -147,12 +149,57 @@ static void test_dependency_graph() {
   }
 }
 
+/* test/configs/noaa.yml names the timezone America/New_York. The C library on
+ * the device knows no names and falls back to UTC for one, so the build must
+ * have resolved the name to its POSIX rule.
+ */
+static void test_configured_timezone_follows_daylight_saving() {
+  TEST_ASSERT_EQUAL_STRING("America/New_York", TIMEZONE);
+  applyTimezone();
+  TEST_ASSERT_LOCAL_TIME(1768478400, 7, 0, false);  // 2026-01-15 12:00 UTC, EST
+  TEST_ASSERT_LOCAL_TIME(1784116800, 8, 0, true);   // 2026-07-15 12:00 UTC, EDT
+  // Clocks go forward on 2026-03-08 at 07:00 UTC, from 02:00 to 03:00.
+  TEST_ASSERT_LOCAL_TIME(1772953200 - 1, 1, 59, false);
+  TEST_ASSERT_LOCAL_TIME(1772953200, 3, 0, true);
+  // Clocks go back on 2026-11-01 at 06:00 UTC, from 02:00 to 01:00.
+  TEST_ASSERT_LOCAL_TIME(1793512800 - 1, 1, 59, true);
+  TEST_ASSERT_LOCAL_TIME(1793512800, 1, 0, false);
+  unsetenv("TZ");
+  tzset();
+}
+
+/* The build hands a zone's rule to the C library as the timezone database has
+ * it, and two rules there go beyond POSIX's changeover time of 0 to 24 hours.
+ * scripts/posix_tz.py accepts them because the library reads them; this test
+ * fails if a toolchain update changes that. Not every newlib release reads the
+ * negative time: see _CHANGEOVER_HOURS_MAX there.
+ */
+static void test_c_library_reads_changeover_times_beyond_one_day() {
+  // America/Nuuk: summer time starts an hour before the last Sunday of March.
+  setenv("TZ", "<-02>2<-01>,M3.5.0/-1,M10.5.0/0", 1);
+  tzset();
+  TEST_ASSERT_LOCAL_TIME(1774744200, 22, 30, false);  // 2026-03-29 00:30 UTC
+  TEST_ASSERT_LOCAL_TIME(1774747800, 0, 30, true);    // 2026-03-29 01:30 UTC
+  TEST_ASSERT_LOCAL_TIME(1792888200, 23, 30, true);   // 2026-10-25 00:30 UTC
+  TEST_ASSERT_LOCAL_TIME(1792891800, 23, 30, false);  // 2026-10-25 01:30 UTC
+  // Asia/Jerusalem: summer time starts 26 hours into the fourth Thursday of
+  // March, that is on the Friday at 02:00.
+  setenv("TZ", "IST-2IDT,M3.4.4/26,M10.5.0", 1);
+  tzset();
+  TEST_ASSERT_LOCAL_TIME(1774567800, 1, 30, false);  // 2026-03-26 23:30 UTC
+  TEST_ASSERT_LOCAL_TIME(1774571400, 3, 30, true);   // 2026-03-27 00:30 UTC
+  unsetenv("TZ");
+  tzset();
+}
+
 void registerTests() {
   RUN_TEST(test_api_and_helpers);
   RUN_TEST(test_hourly_mapping);
   RUN_TEST(test_daily_mapping);
   RUN_TEST(test_points_and_observation_mapping);
   RUN_TEST(test_dependency_graph);
+  RUN_TEST(test_configured_timezone_follows_daylight_saving);
+  RUN_TEST(test_c_library_reads_changeover_times_beyond_one_day);
 }
 
 }  // namespace test_noaa

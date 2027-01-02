@@ -7,8 +7,10 @@
 #include <unity.h>
 #include "../test_harness.h"
 #include "../string_stream.h"
+#include "../local_time_assert.h"
 #include "meteo_swiss_forecast_provider.h"
 #include "fetch_operation.h"
+#include "time_utils.h"
 #include "meteoswiss_fixtures.inc"
 
 namespace test_meteoswiss {
@@ -103,6 +105,28 @@ static void test_forecast_mapping_and_alignment() {
   TEST_ASSERT_EQUAL_FLOAT(25.0f, forecast.daily[0].temp.max.value());
   TEST_ASSERT_EQUAL_FLOAT(0.0f, forecast.daily[0].rain);
   TEST_ASSERT_EQUAL(weather_condition::THUNDERSTORM, forecast.daily[1].weather.condition);
+  // A day starts at local midnight: 2026-08-27 00:00 CEST is 22:00 UTC the day
+  // before, which is also where MeteoSwiss starts its graph.
+  TEST_ASSERT_EQUAL_INT64(1787781600, forecast.daily[0].dt);
+}
+
+/* test/configs/meteoswiss.yml names the timezone Europe/Zurich. The C library
+ * on the device knows no names and falls back to UTC for one, so the build
+ * must have resolved the name to its POSIX rule.
+ */
+static void test_configured_timezone_follows_daylight_saving() {
+  TEST_ASSERT_EQUAL_STRING("Europe/Zurich", TIMEZONE);
+  applyTimezone();
+  TEST_ASSERT_LOCAL_TIME(1768478400, 13, 0, false);  // 2026-01-15 12:00 UTC, CET
+  TEST_ASSERT_LOCAL_TIME(1784116800, 14, 0, true);   // 2026-07-15 12:00 UTC, CEST
+  // Clocks go forward on 2026-03-29 at 01:00 UTC, from 02:00 to 03:00.
+  TEST_ASSERT_LOCAL_TIME(1774746000 - 1, 1, 59, false);
+  TEST_ASSERT_LOCAL_TIME(1774746000, 3, 0, true);
+  // Clocks go back on 2026-10-25 at 01:00 UTC, from 03:00 to 02:00.
+  TEST_ASSERT_LOCAL_TIME(1792890000 - 1, 2, 59, true);
+  TEST_ASSERT_LOCAL_TIME(1792890000, 2, 0, false);
+  unsetenv("TZ");
+  tzset();
 }
 
 static void test_captured_fixtures() {
@@ -170,6 +194,7 @@ void registerTests() {
   RUN_TEST(test_station_csv_mapping);
   RUN_TEST(test_validation_and_truncated_input);
   RUN_TEST(test_dependency_graph);
+  RUN_TEST(test_configured_timezone_follows_daylight_saving);
 }
 
 }  // namespace test_meteoswiss

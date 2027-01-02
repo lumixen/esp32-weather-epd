@@ -52,6 +52,15 @@ if pydantic is None:
 if yaml is None:
     raise SystemExit("pyyaml is required: pip install pyyaml")
 
+import importlib
+import posix_tz
+
+if env is not None and not posix_tz.database_available():
+    # Timezone names are looked up in the system's timezone database; Windows
+    # has none, and the tzdata package stands in for it.
+    env.Execute("$PYTHONEXE -m pip install tzdata")
+    importlib.invalidate_caches()  # let this process see the new package
+
 from pydantic import ValidationError
 from schema import ConfigSchema, Color, Colors
 from provider_capabilities import validate_capabilities
@@ -167,6 +176,7 @@ TYPED_TYPES = {
     "CITY_STRING": "String",
     # time
     "TIMEZONE": STRING,
+    "TIMEZONE_POSIX": STRING,
     "TIME_FORMAT": STRING,
     "HOUR_FORMAT": STRING,
     "DATE_FORMAT": STRING,
@@ -466,7 +476,10 @@ def generate(config_path, header_path, write_header=True):
 
     # time configuration
     header_lines.append("// time configuration")
+    # TIMEZONE is the value as configured; TIMEZONE_POSIX is what the C library
+    # on the device reads (it has no timezone database, see posix_tz.py).
     emit_typed(header_lines, "TIMEZONE", config.location.timezone)
+    emit_typed(header_lines, "TIMEZONE_POSIX", config.location.posix_timezone)
     emit_typed(header_lines, "TIME_FORMAT", rendering.timeFormat)
     emit_typed(header_lines, "HOUR_FORMAT", rendering.hourFormat)
     emit_typed(header_lines, "DATE_FORMAT", rendering.dateFormat)
